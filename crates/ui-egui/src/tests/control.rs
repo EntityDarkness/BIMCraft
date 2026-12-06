@@ -224,7 +224,7 @@ fn a_request_whose_agent_has_given_up_is_not_done_and_the_next_one_is() {
     tx.send(crate::control::Asked { request: wall(7000), reply: gave_up, abandoned: Arc::new(AtomicBool::new(true)) }).unwrap();
     tx.send(crate::control::Asked { request: wall(8000), reply: waiting, abandoned: Arc::new(AtomicBool::new(false)) }).unwrap();
     h.step();
-    assert_eq!(walls(&h).len(), before + 1, "only the wall somebody was waiting for");
+    assert!(until(&mut h, |h| walls(h).len() == before + 1), "only the wall somebody was waiting for");
     assert!(answer.try_recv().unwrap().contains("\"ok\""));
     assert!(never.try_recv().is_err(), "nobody is told what nobody asked for");
 }
@@ -540,4 +540,45 @@ fn desktop_context_identifies_ceiling_3d_sections_sheets_and_dependent_plan_view
         assert_eq!(context["id"], json!(id));
         assert_eq!(context["guid"], json!(id.map(|id| h.state().session.model.guid(id))));
     }
+}
+
+/// An agent request is prepared off-thread and an edit from the desktop still
+/// lands on the live model before the agent's candidate can be published.
+#[test]
+fn desktop_edit_and_agent_edit_both_survive_the_same_starting_snapshot() {
+    use std::sync::Arc;
+    use std::sync::atomic::AtomicBool;
+    use std::sync::mpsc::channel;
+
+    let mut h = app(BOX);
+    let agent_wall =
+        h.state_mut().session.execute("wall", &json!({"points": [[0, 13000], [4000, 13000]]})).unwrap()["ids"][0].as_u64().unwrap();
+    let desktop_wall =
+        h.state_mut().session.execute("wall", &json!({"points": [[0, 23000], [4000, 23000]]})).unwrap()["ids"][0].as_u64().unwrap();
+    let (control, tx) = Control::detached();
+    h.state_mut().use_control(control);
+    let (reply, result) = channel();
+    tx.send(crate::control::Asked {
+        request: bimcraft_core::bridge::Request::Execute {
+            command: "move".into(),
+            params: json!({"ids": [agent_wall], "by": [300, 0]}),
+            read_only: false,
+        },
+        reply,
+        abandoned: Arc::new(AtomicBool::new(false)),
+    })
+    .unwrap();
+
+    // Dispatch, but do not enter another publication frame.
+    h.state_mut().answer_agents(&egui::Context::default());
+    assert_eq!(h.state().session.model.wall(agent_wall).unwrap().start.0, 0.0);
+    h.state_mut().run("move", json!({"ids": [desktop_wall], "by": [600, 0]}));
+    assert_eq!(h.state().session.model.wall(desktop_wall).unwrap().start.0, 600.0);
+    assert!(until(&mut h, |h| h.state().session.model.wall(agent_wall).unwrap().start.0 == 300.0));
+    assert!(result.try_recv().unwrap().contains("\"ok\""));
+    assert_eq!(h.state().session.model.wall(desktop_wall).unwrap().start.0, 600.0);
+
+    h.state_mut().run("undo", json!({}));
+    assert_eq!(h.state().session.model.wall(agent_wall).unwrap().start.0, 0.0);
+    assert_eq!(h.state().session.model.wall(desktop_wall).unwrap().start.0, 600.0);
 }

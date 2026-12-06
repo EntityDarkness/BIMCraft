@@ -4180,7 +4180,7 @@ fn a_lofted_mass_goes_to_ifc_as_a_face_set_and_comes_back_only_where_its_corners
         .model
         .elements
         .values()
-        .find_map(|e| if let crate::model::Element::Mass(ms) = e { ms.lofted().then(|| ms.clone()) } else { None });
+        .find_map(|e| if let crate::model::Element::Mass(ms) = e { crate::massing::lofted(ms).then(|| ms.clone()) } else { None });
     let Some(ms) = lofted else { panic!("no lofted mass came back") };
     let Some(crate::model::Element::Mass(was)) = s.model.elements.get(id) else { panic!("the frustum is a mass") };
     assert_eq!((ms.boundary.clone(), ms.top.clone()), (was.boundary.clone(), was.top.clone()));

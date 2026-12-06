@@ -1811,11 +1811,11 @@ fn solids_in_with(
                 }
             }
             // Lofted, a skin of triangles from the footprint to the top outline.
-            Element::Mass(ms) if ms.lofted() => {
-                let tris = crate::massing::tris(&ms.footprint(), &ms.top_ring(), m.span(ms.level, ms.base_offset, ms.top_level, ms.height));
+            Element::Mass(ms) if crate::massing::lofted(ms) => {
+                let tris = crate::massing::tris(&crate::massing::footprint(ms), &crate::massing::top_ring(ms), m.span(ms.level, ms.base_offset, ms.top_level, ms.height));
                 out.push(Solid::Mesh { owner: id, color: MASS, tex: 0, tris, caps: 0, round: false, shared: false, cut: false, vis: 0 });
             }
-            Element::Mass(ms) => out.push(slab(id, MASS, &ms.footprint(), m.span(ms.level, ms.base_offset, ms.top_level, ms.height))),
+            Element::Mass(ms) => out.push(slab(id, MASS, &crate::massing::footprint(ms), m.span(ms.level, ms.base_offset, ms.top_level, ms.height))),
             // Each form in its material's colour; a curved one's facets one surface, as a curved wall's are.
             Element::Component(c) => {
                 let cut = m.families.get(&c.family).is_some_and(crate::family::Family::cuts_in_views);
@@ -4535,7 +4535,7 @@ pub fn camera_in(m: &Model, azimuth: f64, elevation: f64, scale: f64, room: f64,
 /// 3D view is. A camera view on a sheet keeps the picture the fit gives, so it fills its frame the same way.
 pub fn camera_of(m: &Model, v: &crate::model::View3D, scale: f64, room: f64, look: &Look) -> Camera {
     let fitted = camera_in(m, v.azimuth, v.elevation, scale, room, look);
-    match (v.camera, v.lens()) {
+    match (v.camera, crate::element_views::view3d_lens(v)) {
         (Some(cam), Some(lens)) => Camera::at(cam.eye, cam.target, lens, fitted.width, fitted.height),
         _ => fitted,
     }
@@ -5463,7 +5463,7 @@ pub fn on_floor_top(m: &Model, f: &crate::model::Floor, cam: &Camera, at: (f64, 
 /// What of floor `f`'s shape a click at plan point `q` picks in a plan, within `reach` mm, as `Floor::shape_pick` does, its
 /// folding lines among its edges (`Model::shape_folds`): the nearest point or corner; else both ends of the nearest edge.
 pub fn shape_pick_plan(m: &Model, f: &crate::model::Floor, q: P2, reach: f64) -> Vec<P2> {
-    let picked = f.shape_pick(q, reach);
+    let picked = crate::element_geometry::floor_shape_pick(f, q, reach);
     if picked.len() == 1 {
         return picked;
     }

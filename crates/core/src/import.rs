@@ -25,8 +25,8 @@ use crate::library::Kind;
 use crate::memory::Budget;
 use crate::model::{
     Ceiling, CeilingType, Classification, Column, ColumnType, Component, Element, Extrusion, FIRST_ID, Floor, FloorType, Function, Grid,
-    Guid, Id, Justify, Landing, Layer, Level, Location, MAX_COORD, MAX_LAYERS, MAX_POINTS, MAX_PROJECT_PARAMETERS, MAX_TEXT, Mass, Model,
-    Opening, OpeningType, PARAMETER_CATEGORIES, ParameterKind, ProjectParameter, Railing, RailingType, Ramp, Rebar, Roof, RoofType, Room,
+    Guid, Id, Justify, Landing, Layer, Location, MAX_COORD, MAX_LAYERS, MAX_POINTS, MAX_PROJECT_PARAMETERS, MAX_TEXT, Mass, Model,
+    Opening, OpeningType, PARAMETER_CATEGORIES, ParameterKind, ProjectParameter, Railing, RailingType, Ramp, Rebar, Roof, RoofType,
     RoomSeparator, Run, RunType, Shaft, Side, Stair, TOL, Wall, WallType, culprit, heading,
 };
 use crate::phasing;
@@ -2311,7 +2311,7 @@ pub(crate) fn from_step(file: File, name: &str, seed: u64, budget: &Budget) -> R
     let mut taken = BTreeSet::new();
     let mut level_of: HashMap<u64, Id> = HashMap::new();
     for (sid, n, z) in &storeys {
-        let level = m.insert(Element::Level(Level::new(fresh(&mut taken, n), *z)));
+        let level = m.insert(Element::Level(crate::element_views::new_level(fresh(&mut taken, n), *z)));
         level_of.insert(*sid, level);
         origin.insert(*sid, level);
         seen.insert(*sid);
@@ -4292,7 +4292,7 @@ pub(crate) fn from_step(file: File, name: &str, seed: u64, budget: &Budget) -> R
             }
         };
         let level = level_for(id, floor.unwrap_or(0.0));
-        let mut room = Room::new(level, micron(point), clip(&room_name), clip(&number));
+        let mut room = crate::rooms::new_room(level, micron(point), clip(&room_name), clip(&number));
         // Its colour on plans: the colour its body is styled in.
         // (A room type's, so a type of that colour.)
         if let Some(colour) = r.reps(s).into_iter().flat_map(|(_, items)| items).find_map(|item| colours.get(&item).copied()) {
@@ -4542,7 +4542,7 @@ pub(crate) fn from_step(file: File, name: &str, seed: u64, budget: &Budget) -> R
                 let (Some(name), Some(v)) = (text(prop.args.first()), text(prop.args.get(2))) else { continue };
                 let Some((key, _)) = crate::project_info::FIELDS.iter().find(|(_, label)| *label == name) else { continue };
                 let v = if *key == "address" { v.chars().take(crate::project_info::MAX_ADDRESS).collect() } else { one_line(v) };
-                if let Some(slot) = info.get_mut(key) {
+                if let Some(slot) = crate::project_info::field_mut(&mut info, key) {
                     *slot = v;
                 }
             }

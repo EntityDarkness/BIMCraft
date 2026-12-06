@@ -17,7 +17,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde_json::{Value, json};
 
 use crate::engine::Session;
-use crate::model::{Element, Guid, Id, Level, Model};
+use crate::model::{Element, Guid, Id, Model};
 
 /// The most storeys the tower has.
 pub const MAX_STOREYS: u32 = 100;
@@ -629,7 +629,7 @@ fn stack(source: &Model, storeys: u32) -> Result<Model, String> {
     let mut m = source.clone();
     m.elements.clear();
     for floor in 0..=storeys {
-        m.insert(Element::Level(Level::new(format!("Level {}", floor + 1), (i64::from(floor) * STOREY) as f64)));
+        m.insert(Element::Level(crate::element_views::new_level(format!("Level {}", floor + 1), (i64::from(floor) * STOREY) as f64)));
     }
     let levels: Vec<Guid> = m.levels().iter().map(|(id, _)| m.guid(*id)).collect();
     // The project's own views and sheets, and what is placed or noted on them, made once, pointed at each other and at

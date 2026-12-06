@@ -12,7 +12,7 @@ use std::path::Path;
 use bimcraft_core::geom::P2;
 use bimcraft_core::ids::Guid;
 use bimcraft_core::import::Imported;
-use bimcraft_core::model::{Element, Id, Level, MAX_TEXT, Model, culprit};
+use bimcraft_core::model::{Element, Id, MAX_TEXT, Model, culprit};
 
 use crate::inventory::{Inventory, OST_LEVELS, Survey, Wants, category_name};
 use crate::records::{Record, TypeRecord};
@@ -338,13 +338,13 @@ fn levels(cx: &mut Import, inv: &Inventory) {
     let mut taken = BTreeSet::new();
     for l in &inv.levels {
         let name = fresh(&mut taken, &l.name);
-        let id = cx.model.insert(Element::Level(Level::new(name, mm(l.elevation_feet))));
+        let id = cx.model.insert(Element::Level(bimcraft_core::element_views::new_level(name, mm(l.elevation_feet))));
         cx.from.insert(id, format!("Level '{}'", l.name));
         cx.levels.insert(l.id, cx.model.guid(id));
     }
     if inv.levels.is_empty() {
         let name = fresh(&mut taken, "Level 1");
-        let id = cx.model.insert(Element::Level(Level::new(name, 0.0)));
+        let id = cx.model.insert(Element::Level(bimcraft_core::element_views::new_level(name, 0.0)));
         cx.from.insert(id, "Level 'Level 1'".into());
         cx.skipped.push("the file has no levels the reader can find: the project has one, Level 1, at zero".into());
     }

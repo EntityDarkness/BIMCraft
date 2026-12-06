@@ -149,7 +149,7 @@ impl BimApp {
         }
         // A parallel view has no eye: it is seen in perspective first, as Revit's walk is.
         let parallel = match self.active_3d().and_then(|id| self.session.model.elements.get(id)) {
-            Some(bimcraft_core::model::Element::View3D(v)) => v.lens().is_none(),
+            Some(bimcraft_core::model::Element::View3D(v)) => bimcraft_core::element_views::view3d_lens(v).is_none(),
             _ => true,
         };
         if parallel {
@@ -198,7 +198,7 @@ impl BimApp {
         self.orbit.fly = None;
         let Some(id) = self.active_3d().filter(|_| !self.passive) else { return };
         let (stored, lens) = match self.session.model.elements.get(id) {
-            Some(Element::View3D(v)) => (v.camera, v.lens()),
+            Some(Element::View3D(v)) => (v.camera, bimcraft_core::element_views::view3d_lens(v)),
             _ => return,
         };
         let (Some(stored), Some(lens), Some(cam)) = (stored, lens, self.orbit.camera) else { return };

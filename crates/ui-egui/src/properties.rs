@@ -3218,7 +3218,7 @@ impl BimApp {
                 let mut from = 0.0;
                 for l in &landings {
                     ends.push((from, l.at));
-                    from = l.at + f64::from(l.wound());
+                    from = l.at + f64::from(bimcraft_core::stairs::landing_wound(l));
                 }
                 ends.push((from, f64::from(n)));
                 if let Some((a, b)) = ends.into_iter().max_by(|x, y| (x.1 - x.0).total_cmp(&(y.1 - y.0))) {
@@ -4605,7 +4605,7 @@ impl BimApp {
         let Some((made, sc)) = self.shown_schedule() else { return };
         let model = Arc::clone(&self.session.model);
         let units = model.units;
-        let cat = sc.category();
+        let cat = bimcraft_core::element_views::schedule_category(&sc);
         let available = schedule::fields(&model, &cat);
         let mut fields: Vec<Field> = if sc.fields.is_empty() { schedule::defaults(&cat) } else { sc.fields.clone() };
         let kind_of = |fields: &[Field], name: &str| -> schedule::Kind {

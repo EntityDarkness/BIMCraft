@@ -13,7 +13,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use crate::graphics;
 use crate::ids::LINKED;
 use crate::library::{Entry, Kind};
-use crate::model::{Element, Guid, Id, Material, Model};
+use crate::model::{Element, Guid, Id, Model};
 use crate::phasing;
 
 /// What an insert made.
@@ -237,10 +237,10 @@ fn bring_library(to: &mut Model, from: &Model, take: &BTreeSet<Id>, out: &mut In
                 }
             }
             Kind::Material => {
-                for t in to.materials.get_mut(&name).into_iter().flat_map(Material::pictures_mut) {
+                for t in to.materials.get_mut(&name).into_iter().flat_map(crate::materials::pictures_mut) {
                     here(&Kind::Picture, &mut t.image);
                 }
-                for p in to.materials.get_mut(&name).into_iter().flat_map(Material::fills_mut) {
+                for p in to.materials.get_mut(&name).into_iter().flat_map(crate::materials::fills_mut) {
                     here(&Kind::FillPattern, p);
                 }
             }

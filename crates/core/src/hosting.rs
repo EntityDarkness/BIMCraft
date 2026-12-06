@@ -48,38 +48,36 @@ fn usable(p: &P3) -> bool {
     p.iter().all(|x| x.is_finite() && x.abs() <= MAX_COORD)
 }
 
-impl ReferencePlane {
-    /// Its own axes in the model's.
-    pub fn frame(&self) -> Frame {
-        let x = unit(sub(self.end, self.start));
-        let y = unit(sub(self.up, x.map(|v| v * dot(self.up, x))));
-        Frame { origin: self.start, x, y, z: cross(x, y) }
-    }
+/// Its own axes in the model's.
+pub fn reference_plane_frame(value: &ReferencePlane) -> Frame {
+    let x = unit(sub(value.end, value.start));
+    let y = unit(sub(value.up, x.map(|v| v * dot(value.up, x))));
+    Frame { origin: value.start, x, y, z: cross(x, y) }
+}
 
-    /// Whether it lies upright (its normal level): what it hosts is placed by a point in space, not in plan.
-    pub fn upright(&self) -> bool {
-        self.frame().z[2].abs() < 1e-9
-    }
+/// Whether it lies upright (its normal level): what it hosts is placed by a point in space, not in plan.
+pub fn reference_plane_upright(value: &ReferencePlane) -> bool {
+    reference_plane_frame(value).z[2].abs() < 1e-9
+}
 
-    /// What's wrong with it, if anything: numbers within [`MAX_COORD`], a line with two ends, `up` across it, a name of
-    /// one line.
-    pub fn check(&self, who: &str) -> Result<(), String> {
-        if !usable(&self.start) || !usable(&self.end) || !usable(&self.up) {
-            return Err(format!("{who}: its start, end and up are numbers within {MAX_COORD} mm"));
-        }
-        let d = sub(self.end, self.start);
-        if dot(d, d).sqrt() < 1e-3 {
-            return Err(format!("{who}: its start and end are one point; it needs a line to be drawn along"));
-        }
-        let across = cross(unit(d), unit(self.up));
-        if dot(across, across).sqrt() < 1e-6 {
-            return Err(format!("{who}: its `up` lies along its line (or is [0, 0, 0]); it needs a direction across it"));
-        }
-        if self.name.chars().count() > MAX_TEXT || self.name.chars().any(char::is_control) {
-            return Err(format!("{who}: a name is one line of up to {MAX_TEXT} characters"));
-        }
-        Ok(())
+/// What's wrong with it, if anything: numbers within [`MAX_COORD`], a line with two ends, `up` across it, a name of
+/// one line.
+pub fn check_reference_plane(value: &ReferencePlane, who: &str) -> Result<(), String> {
+    if !usable(&value.start) || !usable(&value.end) || !usable(&value.up) {
+        return Err(format!("{who}: its start, end and up are numbers within {MAX_COORD} mm"));
     }
+    let d = sub(value.end, value.start);
+    if dot(d, d).sqrt() < 1e-3 {
+        return Err(format!("{who}: its start and end are one point; it needs a line to be drawn along"));
+    }
+    let across = cross(unit(d), unit(value.up));
+    if dot(across, across).sqrt() < 1e-6 {
+        return Err(format!("{who}: its `up` lies along its line (or is [0, 0, 0]); it needs a direction across it"));
+    }
+    if value.name.chars().count() > MAX_TEXT || value.name.chars().any(char::is_control) {
+        return Err(format!("{who}: a name is one line of up to {MAX_TEXT} characters"));
+    }
+    Ok(())
 }
 
 /// What a hosted component stands on. Tagged by kind: `{"plane": guid}`, a reference plane of the project (T4, T13), or
@@ -300,7 +298,7 @@ impl Model {
     /// The plane host `h` names, in the model's axes; none where it names no reference plane.
     pub fn host_frame(&self, h: &HostRef) -> Option<Frame> {
         match (h, self.elements.get(h.guid())) {
-            (HostRef::Plane(_), Some(Element::RefPlane(p))) => Some(p.frame()),
+            (HostRef::Plane(_), Some(Element::RefPlane(p))) => Some(reference_plane_frame(p)),
             _ => None,
         }
     }
@@ -721,7 +719,7 @@ impl Model {
 /// Which way reference plane `p` heads in plan, degrees counter-clockwise from east: its line's, or its normal's where the
 /// line stands upright.
 fn heading(p: &ReferencePlane) -> Option<f64> {
-    let f = p.frame();
+    let f = reference_plane_frame(&p);
     [f.x, f.z].into_iter().find(|v| v[0].hypot(v[1]) > 1e-6).map(|v| v[1].atan2(v[0]).to_degrees())
 }
 
@@ -745,7 +743,7 @@ mod tests {
     #[test]
     fn a_point_taken_onto_a_sloped_plane_keeps_its_place_in_plan() {
         let p = ReferencePlane { name: String::new(), start: [0.0; 3], end: [1.0, 0.0, 0.0], up: [0.0, 1.0, 1.0] };
-        let f = p.frame();
+        let f = reference_plane_frame(&p);
         let uv = Model::hosted_uv(&f, [300.0, 400.0, 0.0], 0.0);
         let w = Model::hosted_point(&f, uv, 0.0);
         assert!((w[0] - 300.0).abs() < 1e-9 && (w[1] - 400.0).abs() < 1e-9 && (w[2] - 400.0).abs() < 1e-9, "{w:?}");

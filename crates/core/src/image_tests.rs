@@ -286,14 +286,14 @@ fn an_images_height_and_a_pdfs_scale_set_its_width() {
     assert!(shown["paper"].as_str().is_some_and(|p| p.ends_with(" mm")), "{shown}");
     let paper = |s: &Session| {
         let Some(crate::model::Element::Image(im)) = s.model.elements.get(id) else { panic!() };
-        (im.width, im.paper(&s.model).unwrap()[0])
+        (im.width, crate::element_views::image_paper(im, &s.model).unwrap()[0])
     };
     run(&mut s, "modify", json!({"id": id, "scale": 50}));
     let (w, p) = paper(&s);
     assert!((w - 50.0 * p).abs() < 1e-6, "1 : 50");
     run(&mut s, "modify", json!({"id": id, "height": 1000}));
     let Some(crate::model::Element::Image(im)) = s.model.elements.get(id) else { panic!() };
-    assert!((im.height(&s.model).unwrap() - 1000.0).abs() < 1e-6);
+    assert!((crate::element_views::image_height(im, &s.model).unwrap() - 1000.0).abs() < 1e-6);
     assert!(s.execute("modify", &json!({"id": id, "scale": -1})).is_err());
 }
 

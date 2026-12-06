@@ -191,7 +191,7 @@ type {"category": "room", "name": "Standard", "floor": "Generic - 200mm", "ceili
 
 fn finish_of_room(h: &Harness<BimApp>, room: Id, part: bimcraft_core::model::Part) -> bimcraft_core::model::Finish {
     match h.state().session.model.elements.get(room) {
-        Some(Element::Room(r)) => r.finish(part),
+        Some(Element::Room(r)) => bimcraft_core::rooms::room_finish(r, part),
         _ => panic!("no room {room}"),
     }
 }

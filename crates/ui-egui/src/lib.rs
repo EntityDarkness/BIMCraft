@@ -7094,7 +7094,7 @@ impl BimApp {
             && let Some(g) = self.placement_plane.filter(|g| self.placement_planes().iter().any(|(p, _)| p == g))
         {
             // On the plane: a plan point taken straight onto it; an upright plane's, along its normal from the view's height.
-            let upright = matches!(self.session.model.elements.get(g), Some(bimcraft_core::model::Element::RefPlane(p)) if p.upright());
+            let upright = matches!(self.session.model.elements.get(g), Some(bimcraft_core::model::Element::RefPlane(p)) if bimcraft_core::hosting::reference_plane_upright(p));
             if upright && let Some([x, y]) = params["at"].as_array().map(|a| [a[0].clone(), a[1].clone()]) {
                 params["at"] = json!([x, y, z]);
             }

@@ -322,40 +322,38 @@ pub const MAX_INSULATION: f64 = 10_000.0;
 /// How far apart a batt's loops are, for each mm of its width: Revit's Insulation Bulge to Width Ratio of 2.
 pub const BULGE: f64 = 0.5;
 
-impl DetailLine {
-    /// An error saying what to fix, unless its curve is one (see [`Curve::check`]) and its insulation, if any, a width.
-    pub fn check(&self, who: &str) -> Result<(), String> {
-        self.curve.check(who)?;
-        match self.insulation {
-            Some(w) if !(w.is_finite() && w > crate::model::TOL && w <= MAX_INSULATION) => {
-                Err(format!("{who}: its insulation is {w} mm wide; it's more than 1 mm and at most {MAX_INSULATION}"))
-            }
-            _ => Ok(()),
-        }?;
-        match self.cloud {
-            Some(a) if !(a.is_finite() && a > crate::model::TOL && a <= MAX_INSULATION) => {
-                Err(format!("{who}: its cloud's arcs are {a} mm long; they're more than 1 mm and at most {MAX_INSULATION}"))
-            }
-            // Two ways to draw one line: the insulation would win and the cloud go unseen.
-            Some(_) if self.insulation.is_some() => Err(format!("{who}: it is insulation or a revision cloud, not both")),
-            _ => Ok(()),
-        }?;
-        match &self.revision {
-            Some(r) if r.chars().count() > crate::model::MAX_TEXT => {
-                Err(format!("{who}: its revision is longer than {} letters", crate::model::MAX_TEXT))
-            }
-            _ => Ok(()),
+/// An error saying what to fix, unless its curve is one (see [`Curve::check`]) and its insulation, if any, a width.
+pub fn check_detail_line(value: &DetailLine, who: &str) -> Result<(), String> {
+    value.curve.check(who)?;
+    match value.insulation {
+        Some(w) if !(w.is_finite() && w > crate::model::TOL && w <= MAX_INSULATION) => {
+            Err(format!("{who}: its insulation is {w} mm wide; it's more than 1 mm and at most {MAX_INSULATION}"))
         }
+        _ => Ok(()),
+    }?;
+    match value.cloud {
+        Some(a) if !(a.is_finite() && a > crate::model::TOL && a <= MAX_INSULATION) => {
+            Err(format!("{who}: its cloud's arcs are {a} mm long; they're more than 1 mm and at most {MAX_INSULATION}"))
+        }
+        // Two ways to draw one line: the insulation would win and the cloud go unseen.
+        Some(_) if value.insulation.is_some() => Err(format!("{who}: it is insulation or a revision cloud, not both")),
+        _ => Ok(()),
+    }?;
+    match &value.revision {
+        Some(r) if r.chars().count() > crate::model::MAX_TEXT => {
+            Err(format!("{who}: its revision is longer than {} letters", crate::model::MAX_TEXT))
+        }
+        _ => Ok(()),
     }
+}
 
-    /// The points it's drawn through: its curve's, batt insulation's loops along it, `width` across, or a revision
-    /// cloud's scallops.
-    pub fn drawn(&self) -> Vec<crate::geom::P2> {
-        match (self.insulation, self.cloud) {
-            (Some(w), _) => batt(&self.curve, w),
-            (None, Some(a)) => cloud(&self.curve, a),
-            (None, None) => self.curve.points(),
-        }
+/// The points it's drawn through: its curve's, batt insulation's loops along it, `width` across, or a revision
+/// cloud's scallops.
+pub fn draw_detail_line(value: &DetailLine) -> Vec<crate::geom::P2> {
+    match (value.insulation, value.cloud) {
+        (Some(w), _) => batt(&value.curve, w),
+        (None, Some(a)) => cloud(&value.curve, a),
+        (None, None) => value.curve.points(),
     }
 }
 

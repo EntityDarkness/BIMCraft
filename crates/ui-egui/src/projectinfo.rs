@@ -35,7 +35,7 @@ pub(crate) struct ProjectInfoDialog {
 impl ProjectInfoDialog {
     pub(crate) fn new(m: &Model) -> Self {
         let info = m.project_info().map(|(_, i)| i.clone()).unwrap_or_default();
-        let fields = FIELDS.iter().map(|(key, label)| (*key, *label, info.get(key).unwrap_or("").to_string())).collect();
+        let fields = FIELDS.iter().map(|(key, label)| (*key, *label, bimcraft_core::project_info::field(&info, key).unwrap_or("").to_string())).collect();
         let params = m
             .parameters
             .iter()

@@ -186,7 +186,7 @@ pub fn extents(family: &Family, values: &BTreeMap<String, Val>) -> (P3, P3) {
 /// plane of the model, across `room`; the four elevations. What `family` takes up is worked out for `values`.
 pub fn stage(mut m: Model, family: &Family, values: &BTreeMap<String, Val>, shown: &dyn Fn(Guid) -> bool) -> Staged {
     let levels: Vec<Id> = m.levels().iter().map(|(id, _)| *id).collect();
-    let level = levels.first().copied().unwrap_or_else(|| m.insert(Element::Level(crate::model::Level::new("Ref. Level", 0.0))));
+    let level = levels.first().copied().unwrap_or_else(|| m.insert(Element::Level(crate::element_views::new_level("Ref. Level", 0.0))));
     // A door's or a window's wall stands as tall as it did, unconnected: the level its top was tied to goes.
     let gone: Vec<Guid> = levels.iter().skip(1).map(|id| m.guid(*id)).collect();
     let tied: Vec<(Id, f64)> = m

@@ -20,7 +20,7 @@ pub fn face_at(m: &Model, p: P2, reach: f64) -> Option<(Id, usize)> {
     let mut best: Option<(f64, Id, usize)> = None;
     for (id, e) in m.elements.iter() {
         let Element::Mass(ms) = e else { continue };
-        let ring = ms.footprint();
+        let ring = crate::massing::footprint(ms);
         for (i, a) in ring.iter().enumerate() {
             let b = ring[(i + 1) % ring.len()];
             let d = geom::dist_to_segment(p, *a, b);
@@ -155,14 +155,14 @@ pub(crate) fn forget_from_scratch(m: &mut Model, gone: &BTreeSet<Guid>) {
 /// a wall stands on the edge as tall as the mass, a floor or a roof lies on its top face. What was done to it since
 /// (its type, a roof's slope) stays. The reason, when the face is gone.
 pub fn follow(e: &mut Element, ms: &Mass, mass: Id, face: Option<usize>) -> Result<(), String> {
-    let ring = ms.footprint();
+    let ring = crate::massing::footprint(ms);
     match (e, face) {
         (Element::Wall(w), Some(f)) => {
             let n = ring.len();
             let (Some(&a), Some(&b)) = (ring.get(f), ring.get((f + 1) % n)) else {
                 return Err(format!("was made on face {f} of mass {mass}, which has {n} faces now (0 to {})", n.saturating_sub(1)));
             };
-            if !plumb(&ring, &ms.top_ring(), f) {
+            if !plumb(&ring, &crate::massing::top_ring(ms), f) {
                 return Err(format!("was made on face {f} of mass {mass}, which leans now: a wall stands plumb"));
             }
             // Counter-clockwise, the mass is to the left of its edge; a wall faces out to its left, so it runs the other way.
@@ -174,14 +174,14 @@ pub fn follow(e: &mut Element, ms: &Mass, mass: Id, face: Option<usize>) -> Resu
             Ok(())
         }
         (Element::Floor(fl), None) => {
-            (fl.boundary, (fl.level, fl.offset)) = (ms.top_ring(), ms.top_face());
+            (fl.boundary, (fl.level, fl.offset)) = (crate::massing::top_ring(ms), crate::massing::top_face(ms));
             Ok(())
         }
         (Element::Roof(r), None) => {
-            let boundary = crate::commands::roof_eaves(&ms.top_ring(), r.overhang).ok_or_else(|| {
+            let boundary = crate::commands::roof_eaves(&crate::massing::top_ring(ms), r.overhang).ok_or_else(|| {
                 format!("cannot follow mass {mass}: its top face is too small for an overhang of {} mm; make it less", r.overhang)
             })?;
-            (r.boundary, (r.level, r.offset)) = (boundary, ms.top_face());
+            (r.boundary, (r.level, r.offset)) = (boundary, crate::massing::top_face(ms));
             Ok(())
         }
         (e, _) => Err(format!("is a {}, which holds no such face of mass {mass}", e.category())),
@@ -329,4 +329,33 @@ pub fn loft_problem(bottom: &[P2], top: &[P2]) -> Option<String> {
         (geom::area(&ring) * base <= crate::model::TOL * crate::model::TOL)
             .then(|| format!("lofted between its outlines it collapses {k}/16 of the way up"))
     })
+}
+
+/// Whether its top outline is not its footprint: it is lofted between the two.
+pub fn lofted(value: &Mass) -> bool {
+    value.top.as_ref().is_some_and(|t| *t != value.boundary)
+}
+
+/// Its top outline, counter-clockwise like [`footprint`] and point for point with it: the footprint itself when it
+/// stands straight up.
+pub fn top_ring(value: &Mass) -> Vec<P2> {
+    let mut ring = value.top.as_ref().filter(|t| t.len() == value.boundary.len()).unwrap_or(&value.boundary).clone();
+    if geom::area(&value.boundary) < 0.0 {
+        ring.reverse();
+    }
+    ring
+}
+
+/// Where its top face is: a level, and how far over it.
+pub fn top_face(value: &Mass) -> (Guid, f64) {
+    value.top_level.map_or((value.level, value.base_offset + value.height), |t| (t, 0.0))
+}
+
+/// Its footprint, counter-clockwise whichever way round `boundary` was given.
+pub fn footprint(value: &Mass) -> Vec<P2> {
+    let mut ring = value.boundary.clone();
+    if geom::area(&ring) < 0.0 {
+        ring.reverse();
+    }
+    ring
 }

@@ -949,7 +949,7 @@ pub fn as_sketch(m: &Model, st: &Stair) -> Option<Vec<crate::model::SketchStep>>
                     (*shared.first()?, *shared.last()?)
                 }
                 None => geom::ring_edges(&pad.ring)
-                    .min_by(|a, b| ((a.0 + a.1) * 0.5).dist(st.foot()).total_cmp(&((b.0 + b.1) * 0.5).dist(st.foot())))?,
+                    .min_by(|a, b| ((a.0 + a.1) * 0.5).dist(foot(st)).total_cmp(&((b.0 + b.1) * 0.5).dist(foot(st))))?,
             };
             steps.push(SketchStep { riser: orient(edge.0, edge.1, pad), outline: pad.ring.clone() });
         }
@@ -1014,7 +1014,7 @@ pub fn spiral_step(st: &Stair, sp: crate::model::Spiral, n: u32) -> f64 {
 pub fn spiral_centre(st: &Stair) -> Option<P2> {
     let sp = st.spiral?;
     let side = if sp.radius < 0.0 { -1.0 } else { 1.0 };
-    Some(st.foot() + heading(st.angle).perp() * (side * sp.radius.abs()))
+    Some(foot(st) + heading(st.angle).perp() * (side * sp.radius.abs()))
 }
 
 /// A spiral stair: no runs, a tread for each riser but the last, each a piece of the ring about its centre, a riser
@@ -1029,7 +1029,7 @@ fn spiral(st: &Stair, sp: crate::model::Spiral, n: u32, each: f64, base: f64) ->
         turns: Vec::new(),
         nosings: Vec::new(),
     };
-    let (foot, side, r) = (st.foot(), if sp.radius < 0.0 { -1.0 } else { 1.0 }, sp.radius.abs());
+    let (foot, side, r) = (foot(st), if sp.radius < 0.0 { -1.0 } else { 1.0 }, sp.radius.abs());
     let centre = foot + heading(st.angle).perp() * (side * r);
     let out0 = (foot - centre).unit();
     // The point `radius` from the centre, `a` radians round from the first riser.
@@ -1153,7 +1153,7 @@ pub fn storeys(m: &Model, st: &Stair) -> Vec<(crate::model::Guid, Layout)> {
                 st.landings.iter().map(|l| crate::model::Landing { at: (l.at * scale).round(), ..*l }).collect();
             let mut last = 0.0;
             let holds = moved.iter().all(|l| {
-                let (wound, into) = (f64::from(l.wound()), f64::from(l.balance));
+                let (wound, into) = (f64::from(crate::stairs::landing_wound(l)), f64::from(l.balance));
                 let ok = l.at - into >= last + 2.0 && l.at + wound + into <= f64::from(n) - 2.0;
                 last = l.at + wound + into;
                 ok
@@ -1274,7 +1274,7 @@ fn unmoved(st: &Stair, landings: &[crate::model::Landing], n: u32, each: f64, ba
         let to = (l.at.max(0.0).min(f64::from(n))) as u32;
         // Winders balanced into the flights take treads of the run before them and of the one after.
         spans.push((from, to.saturating_sub(l.balance).max(from)));
-        from = to.saturating_add(l.wound()).saturating_add(l.balance).min(n);
+        from = to.saturating_add(crate::stairs::landing_wound(l)).saturating_add(l.balance).min(n);
     }
     spans.push((from, n));
     let runs = spans
@@ -1298,7 +1298,7 @@ fn unmoved(st: &Stair, landings: &[crate::model::Landing], n: u32, each: f64, ba
             width: l.width,
         })
         .collect();
-    chain(st.foot(), st.angle, st.width, runs, &turns, each)
+    chain(foot(st), st.angle, st.width, runs, &turns, each)
 }
 
 /// `st` climbing the other way: its first riser where its top was, its runs, landings and winders the same ones met in
@@ -1359,7 +1359,7 @@ pub fn flipped(m: &Model, st: &Stair) -> Option<Stair> {
     if let Some(sp) = st.spiral {
         // From its top round the other way: the centre on its other side.
         let (&(top, _), &(before, _)) = (l.walk.last()?, l.walk.get(l.walk.len().checked_sub(2)?)?);
-        let centre = st.foot() + heading(st.angle).perp() * sp.radius;
+        let centre = foot(st) + heading(st.angle).perp() * sp.radius;
         let back = (centre - top).unit().perp() * if sp.radius < 0.0 { -1.0 } else { 1.0 };
         let _ = before;
         let mut out = st.clone();
@@ -1372,7 +1372,7 @@ pub fn flipped(m: &Model, st: &Stair) -> Option<Stair> {
             line => line,
         };
         out.start = top;
-        let off = out.foot() - out.start;
+        let off = crate::stairs::foot(&out) - out.start;
         out.start = crate::commands::micron(out.start - off);
         return Some(out);
     }
@@ -1398,7 +1398,7 @@ pub fn flipped(m: &Model, st: &Stair) -> Option<Stair> {
         .map(|(j, t)| {
             let (before, after) = (widths.get(j).copied().unwrap_or(st.width), widths.get(j + 1).copied().unwrap_or(st.width));
             crate::model::Landing {
-                at: f64::from(n) - t.at - f64::from(t.wound()),
+                at: f64::from(n) - t.at - f64::from(crate::stairs::landing_wound(t)),
                 turn: -t.turn + 0.0,
                 width: if (after - before).abs() > 1e-9 { after } else { 0.0 },
                 ..*t
@@ -1407,7 +1407,7 @@ pub fn flipped(m: &Model, st: &Stair) -> Option<Stair> {
         .collect();
     // Its line is where it was: `start` is put so the middle of the first riser is the old top's.
     out.start = last.end();
-    let off = out.foot() - out.start;
+    let off = crate::stairs::foot(&out) - out.start;
     out.start = crate::commands::micron(out.start - off);
     // Its landings met the other way round: their edges as laid out.
     out.edges.clear();
@@ -1463,7 +1463,7 @@ pub fn grips(m: &Model, st: &Stair) -> Vec<(Grip, P2)> {
     }
     // A spiral: its foot moves it, its centre sets its radius.
     if let Some(sp) = st.spiral {
-        return vec![(Grip::Foot, st.start), (Grip::Centre, st.foot() + heading(st.angle).perp() * sp.radius)];
+        return vec![(Grip::Foot, st.start), (Grip::Centre, foot(st) + heading(st.angle).perp() * sp.radius)];
     }
     let l = first(m, st);
     let mut out = vec![(Grip::Foot, st.start)];
@@ -1601,7 +1601,7 @@ pub fn dragged(m: &Model, st: &Stair, grip: Grip, to: P2) -> Stair {
         // nearer than half the stair's width.
         Grip::Centre => {
             let Some(sp) = st.spiral else { return out };
-            let foot = st.foot();
+            let foot = foot(st);
             let d = to - foot;
             if d.length() < 1.0 {
                 return out;
@@ -1612,7 +1612,7 @@ pub fn dragged(m: &Model, st: &Stair, grip: Grip, to: P2) -> Stair {
             out.angle = whole(way.1.atan2(way.0).to_degrees());
             out.spiral = Some(crate::model::Spiral { radius: side * whole((to - foot).length().max(st.width / 2.0)), sweep: sp.sweep });
             // Its location line is where it was: the first riser's middle does not move.
-            let off = out.foot() - out.start;
+            let off = crate::stairs::foot(&out) - out.start;
             out.start = P2(whole(foot.0 - off.0), whole(foot.1 - off.1));
         }
         Grip::Foot => out.start = P2(whole(to.0), whole(to.1)),
@@ -2795,4 +2795,20 @@ mod tests {
         assert!(near(on.runs[1].start, P2(0.0, 2000.0)));
         assert_eq!(on.walk.len(), 4);
     }
+}
+
+/// The middle of its first riser: `start` is on its location line, and the stair `offset` to the left of where
+/// the line puts it, looking up (to the right when negative).
+pub fn foot(value: &Stair) -> P2 {
+    let half = match value.line {
+        crate::model::StairLine::Left => -value.width / 2.0,
+        crate::model::StairLine::Centre => 0.0,
+        crate::model::StairLine::Right => value.width / 2.0,
+    };
+    value.start + heading(value.angle).perp() * (half + value.offset)
+}
+
+/// The risers its winders climb past the first of them, which is where a landing would be.
+pub fn landing_wound(value: &crate::model::Landing) -> u32 {
+    value.winders.saturating_sub(1)
 }

@@ -336,7 +336,7 @@ pub fn roof(m: &Model, id: Id) -> Result<Option<Framing>, String> {
     let th = t.thickness;
     // The footprint's edges, which a slope's edge on the roof's edge lies along: its whole length, over one edge of the
     // footprint or several in line (where a point along a straight eave leaves none between two slopes made one).
-    let footprint: Vec<(P2, P2)> = r.edges().collect();
+    let footprint: Vec<(P2, P2)> = crate::element_geometry::roof_edges(r).collect();
     let on_footprint = |p: P2, q: P2| {
         let near = |x: P2| footprint.iter().any(|(a, b)| geom::dist_to_segment(x, *a, *b) <= TOL);
         let d = q - p;

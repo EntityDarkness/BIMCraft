@@ -270,7 +270,7 @@ impl DimensionTextDialog {
                     Some(i) => d.texts.iter().find(|t| t.segment == i).map_or_else(String::new, |t| {
                         t.fields().into_iter().find(|(n, _)| *n == f).map_or_else(String::new, |(_, v)| v.clone())
                     }),
-                    None => d.text(0, f).to_string(),
+                    None => bimcraft_core::element_views::dimension_text(d, 0, f).to_string(),
                 });
                 (segment, typed)
             }

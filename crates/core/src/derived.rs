@@ -751,6 +751,16 @@ impl Derived {
         }
     }
 
+    /// Keep publication from waiting for a background reader to release a cache.
+    pub(crate) fn forget_if_idle(&self) {
+        if let Ok(mut plans) = self.plans.try_lock() {
+            *plans = None;
+        }
+        if let Ok(mut tables) = self.tables.try_lock() {
+            *tables = None;
+        }
+    }
+
     /// The lookup of `elements` if it is made already: what asks only where it costs nothing.
     pub fn made(&self, elements: &Elements) -> Option<Arc<Lookup>> {
         let state = elements.state();

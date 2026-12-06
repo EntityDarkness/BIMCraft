@@ -39,7 +39,7 @@ impl BimApp {
         let m = &self.session.model;
         match (self.selection.as_slice(), &self.tool) {
             (&[id], Tool::Modify) => match m.elements.get(id) {
-                Some(Element::Image(im)) => im.bounds(m).map(|[lo, hi]| (id, lo, hi)),
+                Some(Element::Image(im)) => bimcraft_core::element_views::image_bounds(&im, m).map(|[lo, hi]| (id, lo, hi)),
                 _ => None,
             },
             _ => None,
@@ -86,7 +86,7 @@ impl BimApp {
         let lit = self.selection.iter().map(|id| (*id, true)).chain(hovered.filter(|h| !self.selection.contains(h)).map(|h| (h, false)));
         for (id, selected) in lit {
             let Some(Element::Image(im)) = m.elements.get(id) else { continue };
-            let Some([lo, hi]) = im.bounds(m) else { continue };
+            let Some([lo, hi]) = bimcraft_core::element_views::image_bounds(&im, m) else { continue };
             let ring: Vec<egui::Pos2> = corners(lo, hi)
                 .iter()
                 .map(|q| {

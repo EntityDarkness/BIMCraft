@@ -51,10 +51,8 @@ pub struct RebarDetail {
     pub list: bool,
 }
 
-impl RebarDetail {
-    pub fn new(name: String, host: Guid, scale: f64) -> RebarDetail {
-        RebarDetail { name, host, scale, stations: Vec::new(), list: true }
-    }
+pub fn new_rebar_detail(name: String, host: Guid, scale: f64) -> RebarDetail {
+    RebarDetail { name, host, scale, stations: Vec::new(), list: true }
 }
 
 /// What the project must hold of a detail. Its stations are checked against the member's length when one is asked for, not here,

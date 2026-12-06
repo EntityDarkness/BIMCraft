@@ -67,18 +67,16 @@ pub struct PanelSchedule {
     pub notes: String,
 }
 
-impl PanelSchedule {
-    pub fn new(name: String, panel: Guid) -> PanelSchedule {
-        PanelSchedule {
-            name,
-            panel,
-            template: branch(),
-            show_spare: true,
-            show_space: true,
-            phase_columns: true,
-            scale: 1.0,
-            notes: String::new(),
-        }
+pub fn new_panel_schedule(name: String, panel: Guid) -> PanelSchedule {
+    PanelSchedule {
+        name,
+        panel,
+        template: branch(),
+        show_spare: true,
+        show_space: true,
+        phase_columns: true,
+        scale: 1.0,
+        notes: String::new(),
     }
 }
 

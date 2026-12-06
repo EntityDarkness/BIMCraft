@@ -47,7 +47,7 @@ impl Format for Bcf {
         let seen = crate::link::seen(model);
         // The view's own, or the default 3D view's (as it is before anything changes it, when the project has none).
         let id = view.or_else(|| seen.default_3d());
-        let default = crate::model::View3D::default_view();
+        let default = crate::element_views::default_view3d();
         let (v, look) = match id.map(|id| (id, seen.elements.get(id))) {
             Some((id, Some(Element::View3D(v)))) => (v, Look::of(&seen, id)),
             Some(_) => return Err(format!("{} isn't a 3D view", item.title)),

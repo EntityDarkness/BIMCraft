@@ -485,7 +485,7 @@ impl BimApp {
         let type_name = self.placing_group()?;
         let spacing = self.spacing().ok()?;
         let r = RepeatingDetail { view: m.guid(view), type_name, start: a, end: b, spacing, mirrored: false };
-        r.places().map(|_| Element::RepeatingDetail(r))
+        bimcraft_core::groups::repeat_places(&r).map(|_| Element::RepeatingDetail(r))
     }
 
     /// Repeating Detail: the group along `a` to `b` in view `view`; whether it was made.

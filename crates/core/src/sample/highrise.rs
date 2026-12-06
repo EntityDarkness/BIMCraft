@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 use serde_json::json;
 
 use crate::engine::Session;
-use crate::model::{Element, Level, Model};
+use crate::model::{Element, Model};
 
 /// A 48 × 36 m tower, with 6 m bays and 3.6 m storeys. Build one floor through the
 /// normal commands, then instance its elements with fresh identities and remapped hosts.
@@ -60,7 +60,7 @@ pub fn highrise(storeys: u32) -> Result<Model, String> {
     let mut m = (**source).clone();
     m.elements.clear();
     for floor in 0..=storeys {
-        m.insert(Element::Level(Level::new(format!("Level {}", floor + 1), f64::from(floor) * 3600.0)));
+        m.insert(Element::Level(crate::element_views::new_level(format!("Level {}", floor + 1), f64::from(floor) * 3600.0)));
     }
     for e in source.elements.values().filter(|e| matches!(e, Element::View3D(_))) {
         m.insert(e.clone());

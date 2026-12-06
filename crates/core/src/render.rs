@@ -1610,7 +1610,7 @@ pub fn sketch(m: &Model, view: View, id: Id, e: &Element) -> Drawing {
         Element::Text(n) => note(&mut d, m, n),
         Element::DetailLine(l) => detail_line(&mut d, m, l),
         Element::FilledRegion(r) => filled_region(&mut d, m, r),
-        Element::RepeatingDetail(r) => detail_members(&mut d, m, &r.members(m)),
+        Element::RepeatingDetail(r) => detail_members(&mut d, m, &crate::groups::repeat_members(r, m)),
         Element::Spot(sp) if sp.slope => slope_mark(&mut d, sp.at, m.spot_slope(sp)),
         Element::Spot(sp) if sp.coordinate => spots::spot_coordinate(&mut d, m, sp),
         Element::Spot(sp) => spot_mark(&mut d, view.px(sp.at), m.spot_reads(sp), m.units),
@@ -2240,7 +2240,7 @@ fn section_level_ends(
 /// its extent lies, past its line (within its depth).
 fn level_spans(m: &Model, w: &SectionWork, v: &Section, look: &Look, cancelled: &(dyn Fn() -> bool + Sync)) -> Option<Vec<(Id, f64, f64)>> {
     let u = (v.end - v.start).unit();
-    let past = |q: P2| (q - v.start).dot(v.looking());
+    let past = |q: P2| (q - v.start).dot(crate::element_views::section_looking(&v));
     let mut spans = Vec::new();
     for (id, l) in m.levels().into_iter().filter(|(id, _)| look.shows(*id)) {
         let [lo, hi] = match l.extent {
@@ -2329,7 +2329,7 @@ fn level_names(m: &Model) -> f32 {
 /// The camera, and what it keeps, that show what section or elevation `id` sees through `view`.
 pub fn section_camera(m: &Model, id: impl Key, view: View) -> Option<(Camera, Clip)> {
     let v = m.section_geometry(id)?;
-    let (u, back) = ((v.end - v.start).unit(), v.looking() * -1.0);
+    let (u, back) = ((v.end - v.start).unit(), crate::element_views::section_looking(&v) * -1.0);
     let at = v.start + u * view.cx;
     let cam = Camera {
         azimuth: back.1.atan2(back.0).to_degrees(),
@@ -2967,9 +2967,9 @@ fn section_base_cancellable(
         let (z0, z1) = m.span(ms.level, ms.base_offset, ms.top_level, ms.height);
         d.owner = Some(mid);
         // Lofted, where the line cuts its skin.
-        if ms.lofted() {
+        if crate::massing::lofted(ms) {
             for line in
-                massing::section_lines(&massing::tris(&ms.footprint(), &ms.top_ring(), (z0, z1)), v.start + u * first, u, last - first)
+                massing::section_lines(&massing::tris(&crate::massing::footprint(ms), &crate::massing::top_ring(ms), (z0, z1)), v.start + u * first, u, last - first)
             {
                 let line: Vec<P2> = line.into_iter().map(|q| P2(q.0 + first, q.1)).collect();
                 d.dashed(&line, BY_CATEGORY, MASS, false);
@@ -3008,7 +3008,7 @@ fn section_base_cancellable(
         }
     }
     // Grids running into what it sees: across its line, reaching past it (within its depth).
-    let past = |q: P2| (q - v.start).dot(v.looking());
+    let past = |q: P2| (q - v.start).dot(crate::element_views::section_looking(&v));
     for (grid_id, e) in lookup.grids().filter(|id| look.shows(*id)).filter_map(|id| Some((id, m.elements.get(id)?))) {
         if cancelled() {
             return None;
@@ -3026,7 +3026,7 @@ fn section_base_cancellable(
     }
     // Reference planes square to it (Revit's rule: their normal across the way it looks), their trace dashed green over
     // the whole frame and named at its end; one it looks straight at, or askew, has none.
-    let look3 = v.looking();
+    let look3 = crate::element_views::section_looking(&v);
     let mut lettered = Lettered::default();
     let (corner_a, corner_b) = (d.view.mm((0.0, 0.0)), d.view.mm((d.view.width as f32, d.view.height as f32)));
     let (lo_v, hi_v) =
@@ -3036,7 +3036,7 @@ fn section_base_cancellable(
             return None;
         }
         let Some(Element::RefPlane(rp)) = m.elements.get(plane_id).filter(|_| look.shows(plane_id)) else { continue };
-        let n = rp.frame().z;
+        let n = crate::hosting::reference_plane_frame(rp).z;
         if (n[0] * look3.0 + n[1] * look3.1).abs() > 1e-6 {
             continue;
         }
@@ -3303,7 +3303,7 @@ fn section_finish_cancellable(m: &Model, id: Id, mut d: Drawing, cancelled: &(dy
             Element::Text(n) if m.same(n.view, id) => note(&mut d, m, n),
             Element::Dimension(dm) if dm.view.is_some_and(|v| m.same(v, id)) => dimension(&mut d, m, dm),
             Element::DetailLine(l) if m.same(l.view, id) => detail_line(&mut d, m, l),
-            Element::RepeatingDetail(r) if m.same(r.view, id) => detail_members(&mut d, m, &r.members(m)),
+            Element::RepeatingDetail(r) if m.same(r.view, id) => detail_members(&mut d, m, &crate::groups::repeat_members(r, m)),
             // Its callouts' boundaries and marks, in the section or elevation they are fragments of.
             Element::DetailView(dv) if m.same(dv.parent, id) => {
                 detail_boundary(&mut d, dv);
@@ -3525,7 +3525,7 @@ fn images(d: &mut Drawing, m: &Model, key: crate::ids::Guid, level: crate::ids::
         if im.front != front || im.level != level || im.view.is_some_and(|v| v != key) || !look.shows(id) {
             continue;
         }
-        let Some(h) = im.height(m) else { continue };
+        let Some(h) = crate::element_views::image_height(&im, m) else { continue };
         d.own(Some(id));
         let part = std::mem::replace(&mut d.part, Part::Picture);
         match m.pdfs.get(&im.picture) {
@@ -4159,7 +4159,7 @@ fn draw_plan_among(m: &Model, key: Guid, view: View, up: bool, k: f32, n: f64, t
     let mut lettered = Lettered::default();
     for (&id, e) in all().filter(|(id, _)| shown(**id)) {
         if let Element::RefPlane(rp) = e
-            && rp.upright()
+            && crate::hosting::reference_plane_upright(rp)
         {
             let (a, b) = (P2(rp.start[0], rp.start[1]), P2(rp.end[0], rp.end[1]));
             if let Some((a, b)) = crop.map_or(Some((a, b)), |[lo, hi]| clip(a, b, lo, hi)) {
@@ -4173,7 +4173,7 @@ fn draw_plan_among(m: &Model, key: Guid, view: View, up: bool, k: f32, n: f64, t
         match e {
             // An upright reference plane, in every plan, a dashed line along it (cropped as a grid is); one that isn't upright
             // has no line in plan.
-            Element::RefPlane(rp) if rp.upright() => {
+            Element::RefPlane(rp) if crate::hosting::reference_plane_upright(rp) => {
                 let (a, b) = (P2(rp.start[0], rp.start[1]), P2(rp.end[0], rp.end[1]));
                 if let Some((a, b)) = crop.map_or(Some((a, b)), |[lo, hi]| clip(a, b, lo, hi)) {
                     d.dashed(&[a, b], Pen::FINE, REFERENCE_PLANE, false);
@@ -4406,7 +4406,7 @@ fn draw_plan_among(m: &Model, key: Guid, view: View, up: bool, k: f32, n: f64, t
             Element::Circuit(c) if !up && m.level_of(e) == Some(level) => circuit_mark(&mut d, m, c),
             Element::Text(n) if m.annotation_in(e, key) && inside(n.at) => note(&mut d, m, n),
             Element::DetailLine(l) if m.annotation_in(e, key) => detail_line(&mut d, m, l),
-            Element::RepeatingDetail(r) if m.annotation_in(e, key) => detail_members(&mut d, m, &r.members(m)),
+            Element::RepeatingDetail(r) if m.annotation_in(e, key) => detail_members(&mut d, m, &crate::groups::repeat_members(r, m)),
             Element::Spot(sp) if sp.slope && m.annotation_in(e, key) && inside(sp.at) => slope_mark(&mut d, sp.at, m.spot_slope(sp)),
             Element::Spot(sp) if sp.coordinate && m.annotation_in(e, key) && inside(sp.at) => spots::spot_coordinate(&mut d, m, sp),
             Element::Spot(sp) if m.annotation_in(e, key) && inside(sp.at) => spot_mark(&mut d, view.px(sp.at), m.spot_reads(sp), m.units),
@@ -4416,7 +4416,7 @@ fn draw_plan_among(m: &Model, key: Guid, view: View, up: bool, k: f32, n: f64, t
             // A callout's boundary and mark, in the plan they are fragments of.
             Element::DetailView(v) if m.same(v.parent, key) => {
                 detail_boundary(&mut d, v);
-                if inside(v.middle()) {
+                if inside(crate::element_views::detail_middle(v)) {
                     detail_mark(&mut d, v);
                 }
             }
@@ -4707,7 +4707,7 @@ fn cut_layer(d: &mut Drawing, m: &Model, layer: &Layer, ring: &[P2], u: P2, room
     let fill = material.and_then(|x| x.cut_pattern.as_ref()).and_then(|n| m.fill_patterns.get(n));
     let back = material
         .and_then(|x| x.cut_background.as_ref())
-        .filter(|b| b.shows() && (gap >= 2.0 || b.fill.is_some() || b.pattern == Pattern::Solid));
+        .filter(|b| crate::materials::layer_shows(b) && (gap >= 2.0 || b.fill.is_some() || b.pattern == Pattern::Solid));
     let ink = material.and_then(|x| x.cut_color).map_or(INK, |[r, g, b]| Rgb(r, g, b));
     let along = (P2(0.0, 0.0), u.1.atan2(u.0).to_degrees());
     let lines = pattern != Pattern::None && gap >= 2.0;
@@ -4810,7 +4810,7 @@ fn material_surface(d: &mut Drawing, m: &Model, x: &Material, piece: &[P2], ink:
     let tint = |c: Option<[u8; 3]>| c.map_or(ink, |[r, g, b]| Rgb(r, g, b));
     let one = std::slice::from_ref;
     let piece = piece.to_vec();
-    if let Some(b) = x.surface_background.as_ref().filter(|b| b.shows()) {
+    if let Some(b) = x.surface_background.as_ref().filter(|b| crate::materials::layer_shows(b)) {
         match b.fill.as_ref().and_then(|n| m.fill_patterns.get(n)) {
             Some(p) => fill_pattern(d, p, one(&piece), one(&piece), tint(b.color), placed),
             None => surface(d, &piece, b.pattern, tint(b.color), placed),
@@ -6366,7 +6366,7 @@ pub(crate) fn detail_line(d: &mut Drawing, m: &Model, l: &DetailLine) {
     let Some(st) = m.line_styles.get(&l.style) else { return };
     // A closed one is stroked as a ring, so its dashes and its corner run on round its first point.
     let closed = l.curve.is_closed() && l.insulation.is_none();
-    let mut pts: Vec<(f32, f32)> = l.drawn().into_iter().map(|p| d.view.px(p)).collect();
+    let mut pts: Vec<(f32, f32)> = crate::lines::draw_detail_line(&l).into_iter().map(|p| d.view.px(p)).collect();
     if closed && pts.len() > 2 {
         pts.pop();
     }
@@ -6873,7 +6873,7 @@ fn circuit_mark(d: &mut Drawing, m: &Model, c: &crate::electrical::Circuit) {
 
 /// The way a section or elevation looks, on screen (y down).
 fn looking_px(view: &View, v: &Section) -> (f32, f32) {
-    let (x, y) = view.along(v.looking());
+    let (x, y) = view.along(crate::element_views::section_looking(&v));
     let n = x.hypot(y).max(1e-12);
     ((x / n) as f32, (y / n) as f32)
 }
@@ -6936,7 +6936,7 @@ fn detail_mark(d: &mut Drawing, v: &crate::model::DetailView) {
     d.push(Prim::Fill { rings: vec![ring.clone()], color: PAPER });
     d.stroke(ring, Pen::BUBBLE, INK, None, true);
     // Its name, shrunk to fit the circle when it is long.
-    let text = v.label();
+    let text = crate::element_views::detail_label(v);
     let per_pixel = font::width(text, 1.0).max(1e-6);
     let height = (10.0 * k).min(1.6 * r / per_pixel).max(4.0 * k);
     d.text(text, at, height, INK);
@@ -8544,7 +8544,7 @@ mod tests {
     fn a_tools_sketch_of_annotation_is_the_size_its_view_would_draw_it() {
         let mut s = house();
         let view = View { angle: 0.0, scale: 0.1, cx: 4000.0, cy: 3000.0, width: 1000, height: 800 };
-        let spot = Element::Spot(crate::model::Spot::new(s.model.guid(100000), P2(4000.0, 3000.0)));
+        let spot = Element::Spot(crate::element_views::new_spot(s.model.guid(100000), P2(4000.0, 3000.0)));
         let text = |s: &Session| lettering(&sketch(&s.model, view, 99, &spot), 99);
         s.execute("scale", &serde_json::json!({"view": 100000, "scale": 50})).unwrap();
         let none = text(&s);

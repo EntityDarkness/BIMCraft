@@ -1761,7 +1761,7 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
     if let Some((_, i)) = info {
         let props: Vec<u64> = crate::project_info::FIELDS
             .iter()
-            .filter_map(|(key, label)| Some((*label, i.get(key).filter(|v| !v.is_empty())?)))
+            .filter_map(|(key, label)| Some((*label, crate::project_info::field(i, key).filter(|v| !v.is_empty())?)))
             .map(|(label, v)| w.text_property(label, None, v))
             .collect();
         if !props.is_empty() {
@@ -2072,12 +2072,12 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                 let Some(&(_, storey)) = storeys.get(&ms.level) else { continue };
                 let (bottom, top) = m.span(ms.level, ms.base_offset, ms.top_level, ms.height);
                 let at = w.place(Some(storey), (0.0, 0.0, 0.0), None);
-                let shape = if ms.lofted() {
-                    let skin = crate::massing::tris(&ms.footprint(), &ms.top_ring(), (ms.base_offset, ms.base_offset + top - bottom));
+                let shape = if crate::massing::lofted(ms) {
+                    let skin = crate::massing::tris(&crate::massing::footprint(ms), &crate::massing::top_ring(ms), (ms.base_offset, ms.base_offset + top - bottom));
                     let set = w.faceset(&skin);
                     w.tessellated(&[set])
                 } else {
-                    let profile = w.profile(&ms.footprint(), &[]);
+                    let profile = w.profile(&crate::massing::footprint(ms), &[]);
                     w.body(profile, ms.base_offset, top - bottom, &[])
                 };
                 let ent = w.add(format!(
@@ -2085,8 +2085,8 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                     w.guid(ELEMENT, id),
                     s(&ms.name)
                 ));
-                if ms.lofted() {
-                    let loft = serde_json::json!({"bottom": ms.footprint(), "top": ms.top_ring()}).to_string();
+                if crate::massing::lofted(ms) {
+                    let loft = serde_json::json!({"bottom": crate::massing::footprint(ms), "top": crate::massing::top_ring(ms)}).to_string();
                     let prop = w.text_property("Loft", None, &loft);
                     w.define(ent, LOFT, &[prop], (LOFTED, LOFTED_DEFINES), id);
                 }

@@ -138,7 +138,7 @@ pub(super) fn rebar_detail(s: &mut Session, p: &Value) -> R {
                 let Some(Element::RebarDetail(old)) = s.model.elements.get(*id) else { return Err(bad(c, "a detail went missing")) };
                 let mut rd = old.clone();
                 if want.replace {
-                    rd = RebarDetail::new(rd.name, guid, SCALE_DEFAULT);
+                    rd = rebar_detail::new_rebar_detail(rd.name, guid, SCALE_DEFAULT);
                 }
                 apply(&mut rd, &want);
                 s.model_mut().elements.insert(*id, Element::RebarDetail(rd));
@@ -161,7 +161,7 @@ pub(super) fn rebar_detail(s: &mut Session, p: &Value) -> R {
                     _ => m.language.word("Beam"),
                 };
                 let name = m.free_view_name(&format!("{} {} {}", kind, label, m.language.word("Detail")), false);
-                let mut rd = RebarDetail::new(name, guid, SCALE_DEFAULT);
+                let mut rd = rebar_detail::new_rebar_detail(name, guid, SCALE_DEFAULT);
                 apply(&mut rd, &want);
                 s.model_mut().insert(Element::RebarDetail(rd))
             }

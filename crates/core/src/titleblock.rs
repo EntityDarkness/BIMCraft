@@ -348,7 +348,7 @@ impl Model {
     /// The title block sheet `sh` is drawn with, and its name: the one it names, or, when it names none, the first of the
     /// project's (by name) that lists its paper. None for the built-in title box, and for a sheet with no title block at all.
     pub fn title_block_of(&self, sh: &crate::model::Sheet) -> Option<(&str, &TitleBlock)> {
-        if sh.has_no_title_block() {
+        if crate::element_views::sheet_has_no_title_block(&sh) {
             return None;
         }
         if !sh.title_block.is_empty() {

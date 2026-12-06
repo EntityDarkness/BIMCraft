@@ -356,7 +356,7 @@ fn follow_levels(s: &mut Session, levels: Option<&BTreeSet<Guid>>) -> Result<(),
             let region = || region.get_or_init(|| rooms.bound(r, RoomArea::Finish).ok().and_then(|g| outline(&g))).as_ref();
             for part in Part::BOTH {
                 let want = rt.and_then(|t| t.finish(part));
-                let mut link = r.finish(part);
+                let mut link = room_finish(r, part);
                 if let Finish::Connected(g) = link {
                     let is = matches!(
                         (part, m.elements.get(g)),
@@ -366,7 +366,7 @@ fn follow_levels(s: &mut Session, levels: Option<&BTreeSet<Guid>>) -> Result<(),
                     let theirs = || {
                         m.lookup()
                             .referrers(&g)
-                            .any(|o| o < id && matches!(m.elements.get(o), Some(Element::Room(x)) if x.finish(part) == link))
+                            .any(|o| o < id && matches!(m.elements.get(o), Some(Element::Room(x)) if room_finish(x, part) == link))
                     };
                     if !is {
                         link = Finish::Disconnected;
@@ -398,7 +398,7 @@ fn follow_levels(s: &mut Session, levels: Option<&BTreeSet<Guid>>) -> Result<(),
                     }
                     _ => {}
                 }
-                if !making && link != r.finish(part) {
+                if !making && link != room_finish(r, part) {
                     edits.push(Edit::Link(id, part, link));
                 }
             }
@@ -416,12 +416,12 @@ fn follow_levels(s: &mut Session, levels: Option<&BTreeSet<Guid>>) -> Result<(),
                 let id = m.insert(e);
                 let link = m.elements.guid(id).map_or(Finish::None, Finish::Connected);
                 if let Some(Element::Room(r)) = m.elements.get_mut(room) {
-                    *r.finish_mut(part) = link;
+                    *room_finish_mut(r, part) = link;
                 }
             }
             Edit::Link(room, part, link) => {
                 if let Some(Element::Room(r)) = m.elements.get_mut(room) {
-                    *r.finish_mut(part) = link;
+                    *room_finish_mut(r, part) = link;
                 }
             }
             Edit::Remove(id) => gone.push(id),
@@ -497,7 +497,7 @@ impl Model {
         };
         self.lookup()
             .referrers(&g)
-            .find(|id| matches!(self.elements.get(*id), Some(Element::Room(r)) if r.finish(part) == Finish::Connected(g)))
+            .find(|id| matches!(self.elements.get(*id), Some(Element::Room(r)) if room_finish(r, part) == Finish::Connected(g)))
             .map(|id| (id, part))
     }
 }
@@ -618,10 +618,46 @@ mod tests {
         let level = m.levels()[0].0;
         let level = m.guid(level);
         for point in [(3000.0, 4000.0), (-5000.0, -5000.0), (0.0, 0.0)] {
-            m.insert(Element::Room(Room::new(level, P2(point.0, point.1), "Odd", "9")));
+            m.insert(Element::Room(crate::rooms::new_room(level, P2(point.0, point.1), "Odd", "9")));
         }
         agree(&s.model);
         let tower = crate::sample::tower::tower_on(crate::sample::tower::Plate::SMALL, 2).unwrap();
         agree(&tower);
+    }
+}
+
+/// A room at `point` on `level`, its height Revit's unless it says (up to [`ROOM_LIMIT_OFFSET`] over its level), not
+/// frozen.
+pub fn new_room(level: Guid, point: P2, name: impl Into<String>, number: impl Into<String>) -> Room {
+    Room {
+        type_name: crate::model::ROOM_TYPE.into(),
+        level,
+        point,
+        name: name.into(),
+        number: number.into(),
+        colour: None,
+        params: Default::default(),
+        base_offset: 0.0,
+        top_level: None,
+        limit_offset: crate::model::ROOM_LIMIT_OFFSET,
+        frozen: false,
+        kept: None,
+        floor: Finish::None,
+        ceiling: Finish::None,
+    }
+}
+
+/// Its floor or its ceiling.
+pub fn room_finish(value: &Room, part: Part) -> Finish {
+    match part {
+        Part::Floor => value.floor,
+        Part::Ceiling => value.ceiling,
+    }
+}
+
+pub fn room_finish_mut(value: &mut Room, part: Part) -> &mut Finish {
+    match part {
+        Part::Floor => &mut value.floor,
+        Part::Ceiling => &mut value.ceiling,
     }
 }

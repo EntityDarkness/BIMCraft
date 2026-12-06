@@ -209,7 +209,7 @@ fn a_bar_tag_shows_its_mark_by_default() {
     let host = beam(&mut s, 0);
     arm(&mut s, host);
     let bottom = all_bars(&s).into_iter().find(|id| bar(&s, *id)["layer"] == json!("bottom")).unwrap();
-    let field = crate::model::Tag::usual("rebar");
+    let field = crate::element_views::usual_tag_field("rebar");
     assert_eq!(crate::schedule::field_text(&s.model, bottom, field).as_deref(), Some("N1"));
 }
 

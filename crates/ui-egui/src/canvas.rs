@@ -5151,7 +5151,7 @@ impl BimApp {
             let c = at(g);
             if part == elevation::Part::Far {
                 // Two arrows, to and from the view's line.
-                let l = v.looking();
+                let l = bimcraft_core::element_views::section_looking(&v);
                 let (n, t) = (vec2(l.0 as f32, -l.1 as f32), vec2(-l.1 as f32, -l.0 as f32));
                 for k in [1.0, -1.0] {
                     let tip = c + n * (9.0 * k);
@@ -6160,7 +6160,7 @@ impl BimApp {
             Tool::GableEdge => {
                 if let Some((id, i)) = m.roof_edge(level, v.mm(q), f64::from(PICK) / v.scale)
                     && let Some(Element::Roof(r)) = m.elements.get(id)
-                    && let Some((a, b)) = r.edges().nth(i)
+                    && let Some((a, b)) = bimcraft_core::element_geometry::roof_edges(r).nth(i)
                 {
                     p.line_segment([sc.screen(a), sc.screen(b)], Stroke::new(4.0, pal().accent));
                 }
@@ -6602,7 +6602,7 @@ impl BimApp {
                 sketched(&Element::Spot(Spot {
                     host: m.spot_host(level, at).map(|h| m.guid(h)),
                     slope: false,
-                    ..Spot::new(m.guid(key), at)
+                    ..bimcraft_core::element_views::new_spot(m.guid(key), at)
                 }));
                 return;
             }
@@ -6611,7 +6611,7 @@ impl BimApp {
                 sketched(&Element::Spot(Spot {
                     host: m.spot_host(level, at).map(|h| m.guid(h)),
                     slope: true,
-                    ..Spot::new(m.guid(key), at)
+                    ..bimcraft_core::element_views::new_spot(m.guid(key), at)
                 }));
                 return;
             }
@@ -6629,7 +6629,7 @@ impl BimApp {
                     coordinate: true,
                     type_name: self.spot_type(),
                     end,
-                    ..Spot::new(m.guid(key), at)
+                    ..bimcraft_core::element_views::new_spot(m.guid(key), at)
                 }));
                 return;
             }

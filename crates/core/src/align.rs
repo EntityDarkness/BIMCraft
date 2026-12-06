@@ -60,7 +60,7 @@ pub(crate) fn element_lines(m: &Model, e: &Element) -> Vec<Line> {
             out
         }
         // An upright one, its line; one that isn't upright has no line in plan.
-        Element::RefPlane(p) if p.upright() => vec![(P2(p.start[0], p.start[1]), P2(p.end[0], p.end[1]))],
+        Element::RefPlane(p) if crate::hosting::reference_plane_upright(p) => vec![(P2(p.start[0], p.start[1]), P2(p.end[0], p.end[1]))],
         Element::RefPlane(_) => Vec::new(),
         Element::Floor(f) => std::iter::once(&f.boundary).chain(&f.openings).flat_map(|r| path(r, true)).collect(),
         Element::Ceiling(c) => std::iter::once(&c.boundary).chain(&c.openings).flat_map(|r| path(r, true)).collect(),
@@ -74,7 +74,7 @@ pub(crate) fn element_lines(m: &Model, e: &Element) -> Vec<Line> {
         Element::FilledRegion(r) => r.sketch.iter().filter(|l| !l.invisible).flat_map(|l| curve_lines(&l.curve)).collect(),
         // A group's members are elements of their own, with their own lines.
         Element::DetailGroup(_) | Element::ModelGroup(_) => Vec::new(),
-        Element::RepeatingDetail(r) => r.members(m).iter().flat_map(|e| element_lines(m, e)).collect(),
+        Element::RepeatingDetail(r) => crate::groups::repeat_members(r, m).iter().flat_map(|e| element_lines(m, e)).collect(),
         Element::Stair(_) | Element::Ramp(_) => crate::stairs::layout(m, e).map_or_else(Vec::new, |l| {
             l.runs.iter().flat_map(|r| path(&r.ring(), true)).chain(l.pads.iter().flat_map(|p| path(&p.ring, true))).collect()
         }),
@@ -86,7 +86,7 @@ pub(crate) fn element_lines(m: &Model, e: &Element) -> Vec<Line> {
         Element::PointCloud(p) => axes(p.at, p.angle, 100.0),
         Element::Link(l) => axes(l.at, l.angle, 100.0),
         // Its edges, square to the plan.
-        Element::Image(im) => im.bounds(m).map_or(Vec::new(), |[lo, hi]| path(&[lo, P2(hi.0, lo.1), hi, P2(lo.0, hi.1)], true)),
+        Element::Image(im) => crate::element_views::image_bounds(&im, m).map_or(Vec::new(), |[lo, hi]| path(&[lo, P2(hi.0, lo.1), hi, P2(lo.0, hi.1)], true)),
         Element::CadImport(ci) => {
             let Some(cad) = m.cads.get(&ci.cad) else { return Vec::new() };
             let place = crate::model::cad_place(ci);

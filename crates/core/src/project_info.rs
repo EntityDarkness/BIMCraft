@@ -81,53 +81,51 @@ pub fn field_of_key(key: &str) -> Option<&'static str> {
     TITLE_KEYS.iter().find(|(_, k)| k.eq_ignore_ascii_case(key.trim())).map(|(f, _)| *f)
 }
 
-impl ProjectInfo {
-    /// Field `key` of [`FIELDS`].
-    pub fn get(&self, key: &str) -> Option<&str> {
-        Some(match key {
-            "number" => &self.number,
-            "client" => &self.client,
-            "address" => &self.address,
-            "status" => &self.status,
-            "issue_date" => &self.issue_date,
-            "author" => &self.author,
-            "organization" => &self.organization,
-            "organization_description" => &self.organization_description,
-            "building" => &self.building,
-            _ => return None,
-        })
-    }
+/// Field `key` of [`FIELDS`].
+pub fn field<'a>(value: &'a ProjectInfo, key: &str) -> Option<&'a str> {
+    Some(match key {
+        "number" => &value.number,
+        "client" => &value.client,
+        "address" => &value.address,
+        "status" => &value.status,
+        "issue_date" => &value.issue_date,
+        "author" => &value.author,
+        "organization" => &value.organization,
+        "organization_description" => &value.organization_description,
+        "building" => &value.building,
+        _ => return None,
+    })
+}
 
-    /// Field `key` of [`FIELDS`], to change.
-    pub fn get_mut(&mut self, key: &str) -> Option<&mut String> {
-        Some(match key {
-            "number" => &mut self.number,
-            "client" => &mut self.client,
-            "address" => &mut self.address,
-            "status" => &mut self.status,
-            "issue_date" => &mut self.issue_date,
-            "author" => &mut self.author,
-            "organization" => &mut self.organization,
-            "organization_description" => &mut self.organization_description,
-            "building" => &mut self.building,
-            _ => return None,
-        })
-    }
+/// Field `key` of [`FIELDS`], to change.
+pub fn field_mut<'a>(value: &'a mut ProjectInfo, key: &str) -> Option<&'a mut String> {
+    Some(match key {
+        "number" => &mut value.number,
+        "client" => &mut value.client,
+        "address" => &mut value.address,
+        "status" => &mut value.status,
+        "issue_date" => &mut value.issue_date,
+        "author" => &mut value.author,
+        "organization" => &mut value.organization,
+        "organization_description" => &mut value.organization_description,
+        "building" => &mut value.building,
+        _ => return None,
+    })
+}
 
-    /// What's wrong with it, said of `who`: a field too long, or of lines where only the address has them.
-    pub fn check(&self, who: &str) -> Result<(), String> {
-        for (key, label) in FIELDS {
-            let v = self.get(key).unwrap_or("");
-            let most = if key == "address" { MAX_ADDRESS } else { MAX_TEXT };
-            if v.chars().count() > most {
-                return Err(format!("{who}: `{key}` ({label}) holds up to {most} characters"));
-            }
-            if key != "address" && v.contains(['\n', '\r']) {
-                return Err(format!("{who}: `{key}` ({label}) is one line; only the address has lines"));
-            }
+/// What's wrong with it, said of `who`: a field too long, or of lines where only the address has them.
+pub fn check(value: &ProjectInfo, who: &str) -> Result<(), String> {
+    for (key, label) in FIELDS {
+        let v = field(value, key).unwrap_or("");
+        let most = if key == "address" { MAX_ADDRESS } else { MAX_TEXT };
+        if v.chars().count() > most {
+            return Err(format!("{who}: `{key}` ({label}) holds up to {most} characters"));
         }
-        Ok(())
+        if key != "address" && v.contains(['\n', '\r']) {
+            return Err(format!("{who}: `{key}` ({label}) is one line; only the address has lines"));
+        }
     }
+    Ok(())
 }
 
 impl Model {
@@ -138,7 +136,7 @@ impl Model {
             None => self.insert(Element::ProjectInfo(ProjectInfo::default())),
         };
         if let Some(Element::ProjectInfo(info)) = self.elements.get_mut(id)
-            && let Some(slot) = info.get_mut(field)
+            && let Some(slot) = field_mut(info, field)
         {
             *slot = value;
         }
@@ -147,7 +145,7 @@ impl Model {
     /// What the project's information gives title blocks, by key ([`TITLE_KEYS`]): each field, empty where it says nothing.
     pub fn info_title_values(&self) -> BTreeMap<String, String> {
         let info = self.project_info().map(|(_, i)| i);
-        TITLE_KEYS.iter().map(|(f, k)| ((*k).to_string(), info.and_then(|i| i.get(f)).unwrap_or("").to_string())).collect()
+        TITLE_KEYS.iter().map(|(f, k)| ((*k).to_string(), info.and_then(|i| field(i, f)).unwrap_or("").to_string())).collect()
     }
 
     /// The project's information element, if it has one: its id and what it holds.
@@ -165,7 +163,7 @@ fn answer(m: &Model) -> Value {
     let (id, info) = m.project_info().map_or((None, &empty), |(id, p)| (Some(id), p));
     let mut r = json!({"id": id, "name": m.name, "params": info.params});
     for (key, _) in FIELDS {
-        r[key] = json!(info.get(key).unwrap_or(""));
+        r[key] = json!(field(info, key).unwrap_or(""));
     }
     r
 }
@@ -216,7 +214,7 @@ pub(crate) fn project_info(s: &mut Session, p: &Value) -> Result<Value, String> 
     };
     let Some(Element::ProjectInfo(info)) = m.elements.get_mut(id) else { return Err(bad(c, "the project's information is gone")) };
     for (k, v) in fields {
-        if let Some(slot) = info.get_mut(k) {
+        if let Some(slot) = field_mut(info, k) {
             *slot = v;
         }
     }

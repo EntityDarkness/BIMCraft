@@ -9,6 +9,8 @@ use serde_json::{Value, json};
 
 use crate::model::{Element, Id, Model};
 
+pub mod speculative;
+
 pub type Run = fn(&mut Session, &Value) -> Result<Value, String>;
 
 /// How a command from outside the binary runs: a plugin's function, which needs the instance it lives in.
@@ -175,6 +177,8 @@ const COPIES: [&str; 3] = ["copy", "mirror", "rotate"];
 
 #[cfg_attr(test, derive(Clone))]
 pub struct Session {
+    identity: Arc<()>,
+    preparing_on_worker: bool,
     pub model: Arc<Model>,
     /// Where the model was opened from or last saved to.
     pub path: Option<PathBuf>,
@@ -286,6 +290,8 @@ pub fn touches_files(cmd: &Command, params: &Value) -> Option<Files> {
 impl Session {
     pub fn new() -> Session {
         Session {
+            identity: Arc::new(()),
+            preparing_on_worker: false,
             model: Arc::new(Model::new("Project")),
             path: None,
             phase: None,
@@ -684,7 +690,9 @@ impl Session {
                 self.verified = Some(Arc::clone(&self.model));
                 if cmd.undoable && !Arc::ptr_eq(&before, &self.model) {
                     let step = self.stamped(Step { checked: verified, ..Step::new(cmd.label, &before, &self.model) });
-                    before.derived.forget();
+                    if !self.preparing_on_worker {
+                        before.derived.forget();
+                    }
                     self.undo.push((step, before));
                     if self.undo.len() > UNDO_LIMIT {
                         self.undo.remove(0);
@@ -872,7 +880,9 @@ impl Session {
                     self.redo = redo;
                 } else {
                     let step = self.stamped(Step { checked, ..Step::new(label, &before, &self.model) });
-                    before.derived.forget();
+                    if !self.preparing_on_worker {
+                        before.derived.forget();
+                    }
                     undo.push((step, before));
                     if undo.len() > UNDO_LIMIT {
                         undo.remove(0);

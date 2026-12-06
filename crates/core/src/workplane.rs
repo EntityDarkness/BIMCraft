@@ -141,7 +141,7 @@ impl WorkPlane {
                 return Err("a work plane on a `ref_plane` has no `level` or `points` beside it".into());
             }
             let f = match m.elements.get(g) {
-                Some(Element::RefPlane(rp)) => rp.frame(),
+                Some(Element::RefPlane(rp)) => crate::hosting::reference_plane_frame(rp),
                 Some(e) => return Err(format!("its `ref_plane` is a {}, not a reference plane", e.category())),
                 None => return Err("its reference plane isn't in the project".into()),
             };
@@ -206,7 +206,7 @@ impl Model {
                 let g = wp.ref_plane?;
                 let next = match self.elements.get(g) {
                     Some(Element::RefPlane(rp)) => {
-                        let f = rp.frame();
+                        let f = crate::hosting::reference_plane_frame(rp);
                         WorkPlane { surface: Some(Surface { point: f.origin, normal: f.z }), ..wp.clone() }
                     }
                     _ => WorkPlane { ref_plane: None, ..wp.clone() },

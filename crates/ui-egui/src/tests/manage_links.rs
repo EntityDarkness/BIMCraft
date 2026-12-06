@@ -150,11 +150,11 @@ fn a_corner_grip_dragged_resizes_the_image_keeping_its_aspect_and_the_corner_acr
     let (mut h, id) = with_image("grip");
     let before = image(&h, id);
     // Its upper right corner, dragged 1 m out to the right.
-    let [lo, hi] = before.bounds(&h.state().session.model).unwrap();
+    let [lo, hi] = bimcraft_core::element_views::image_bounds(&before, &h.state().session.model).unwrap();
     drag(&mut h, hi, P2(hi.0 + 1000.0, hi.1));
     let after = image(&h, id);
     assert!((after.width - 3000.0).abs() < 50.0, "{} wide", after.width);
-    let [lo2, _] = after.bounds(&h.state().session.model).unwrap();
+    let [lo2, _] = bimcraft_core::element_views::image_bounds(&after, &h.state().session.model).unwrap();
     assert!(lo2.dist(lo) < 1.0, "the lower left corner stays: {lo:?} {lo2:?}");
 }
 

@@ -47,7 +47,7 @@ impl BimApp {
             let model = &self.session.model;
             let (lens, camera, name) = match view.and_then(|id| model.elements.get(id)) {
                 // The default `{3D}` keeps its name: renaming it would leave the 3D tab without its own view.
-                Some(Element::View3D(v)) => (v.lens(), v.camera, if v.name == "{3D}" { None } else { Some(v.name.clone()) }),
+                Some(Element::View3D(v)) => (bimcraft_core::element_views::view3d_lens(v), v.camera, if v.name == "{3D}" { None } else { Some(v.name.clone()) }),
                 _ => (None, None, None),
             };
             // The default `{3D}` (or no 3D view yet) is the one Projection, Focal Length and Eye Elevation change; once it

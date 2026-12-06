@@ -35,7 +35,8 @@ impl BimApp {
         let mut ask = None;
         match model.elements.get(id) {
             Some(Element::Room(r)) => {
-                let slots: Vec<(Part, Finish)> = Part::BOTH.into_iter().map(|p| (p, r.finish(p))).filter(|(_, f)| !f.is_none()).collect();
+                let slots: Vec<(Part, Finish)> =
+                    Part::BOTH.into_iter().map(|p| (p, bimcraft_core::rooms::room_finish(r, p))).filter(|(_, f)| !f.is_none()).collect();
                 if slots.is_empty() || !self.finish_group(ui, OF_ROOM) {
                     return;
                 }

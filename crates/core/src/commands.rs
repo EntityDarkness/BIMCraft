@@ -27,7 +27,7 @@ use crate::model::{
     Dimension3D, Element, End, Extrusion, Face, Facing, Flips, Floor, FloorType, Grid, Guid, HostRef, Hosted, Id, Key, Landing, Layer,
     LeaderKind, Level, Line, Location, MAX_COORD, MAX_POINTS, MAX_SLOPE, MAX_TEXT, Mass, Model, Note, Opening, OpeningType, Orient,
     PARAMETER_CATEGORIES, ParameterKind, Pattern, PatternLayer, Perspective, PlanView, PointCloud, ProjectParameter, PropertyLine, Railing,
-    RailingType, Ramp, Rebar, Ref3, Reference, Roof, RoofType, Room, RoomArea, RoomSeparator, STAIR_WIDTH, Schedule, Scope, Section,
+    RailingType, Ramp, Rebar, Ref3, Reference, Roof, RoofType, RoomArea, RoomSeparator, STAIR_WIDTH, Schedule, Scope, Section,
     SectionBox, Shaft, Sheet, Side, Spot, Stair, TOL, Tag, Toposolid, Unbound, View3D, Viewport, Wall, WallType, heading, paper,
 };
 use crate::paint;
@@ -4724,8 +4724,8 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
                 extra.insert("source".into(), json!(p.name()));
                 extra.insert("size".into(), json!([w, h]));
             }
-            extra.insert("height".into(), json!(im.height(m)));
-            if let Some([w, h]) = im.paper(m) {
+            extra.insert("height".into(), json!(crate::element_views::image_height(&im, m)));
+            if let Some([w, h]) = crate::element_views::image_paper(&im, m) {
                 extra.insert("paper".into(), json!(format!("{} × {} mm", w.round(), h.round())));
                 extra.insert("scale".into(), json!((im.width / w * 100.0).round() / 100.0));
             }
@@ -4987,7 +4987,7 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
             extra.insert("follow_scale".into(), json!(v.follow_scale));
         }
         Element::Section(v) | Element::Elevation(v) => {
-            let l = v.looking();
+            let l = crate::element_views::section_looking(&v);
             extra.insert("length".into(), json!(v.start.dist(v.end)));
             // `+ 0.0`: no `-0`.
             extra.insert("looking".into(), json!([l.0 + 0.0, l.1 + 0.0]));
@@ -5071,7 +5071,7 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
             extra.insert("level".into(), json!(m.level_of(e)));
         }
         Element::RepeatingDetail(r) => {
-            extra.insert("count".into(), json!(r.places().map_or(0, |v| v.len())));
+            extra.insert("count".into(), json!(crate::groups::repeat_places(&r).map_or(0, |v| v.len())));
             extra.insert("level".into(), json!(m.level_of(e)));
         }
         Element::FilledRegion(r) => {
@@ -6291,7 +6291,7 @@ fn render_view(s: &mut Session, p: &Value) -> R {
             Some(Element::View3D(v3)) => Some(v3.clone()),
             _ => None,
         });
-        let lens = held.as_ref().and_then(View3D::lens);
+        let lens = held.as_ref().and_then(crate::element_views::view3d_lens);
         let name = held.as_ref().map_or_else(|| "{3D}".to_string(), |v| v.name.clone());
         let camera = held.as_ref().and_then(|v| v.camera);
         // A camera view is seen from its eye at its target through its lens; the default is fitted over the model.
@@ -6867,7 +6867,7 @@ fn view_graphics(s: &mut Session, p: &Value) -> R {
         g.check(&s.model).map_err(|e| bad(c, e))?;
         let v = match view {
             Some(v) => v,
-            None => s.model_mut().insert(Element::View3D(View3D::default_view())),
+            None => s.model_mut().insert(Element::View3D(crate::element_views::default_view3d())),
         };
         set_graphics(s.model_mut(), v, g.clone());
         view = Some(v);
@@ -6945,7 +6945,7 @@ fn section_box(s: &mut Session, p: &Value) -> R {
     let b = SectionBox { min, max, on };
     let v = match view {
         Some(v) => v,
-        None => s.model_mut().insert(Element::View3D(View3D::default_view())),
+        None => s.model_mut().insert(Element::View3D(crate::element_views::default_view3d())),
     };
     if let Some(Element::View3D(v3)) = s.model_mut().elements.get_mut(v) {
         v3.section_box = Some(b);
@@ -6981,7 +6981,7 @@ fn perspective(s: &mut Session, p: &Value) -> R {
     let lens = num(c, p, "lens")?.or(was.map(|w| w.lens)).unwrap_or(view3d::LENS);
     let v = match view {
         Some(v) => v,
-        None => s.model_mut().insert(Element::View3D(View3D::default_view())),
+        None => s.model_mut().insert(Element::View3D(crate::element_views::default_view3d())),
     };
     let set = Perspective { lens, on };
     if let Some(Element::View3D(v3)) = s.model_mut().elements.get_mut(v) {
@@ -7034,7 +7034,7 @@ fn graphic_display_options(s: &mut Session, p: &Value) -> R {
         ambient_shadows: on("ambient_shadows")?.unwrap_or(was.ambient_shadows),
     };
     let view = match view {
-        None if now != was => Some(s.model_mut().insert(Element::View3D(View3D::default_view()))),
+        None if now != was => Some(s.model_mut().insert(Element::View3D(crate::element_views::default_view3d()))),
         v => v,
     };
     if let (true, Some(v)) = (now != was, view)
@@ -7121,13 +7121,13 @@ fn camera(s: &mut Session, p: &Value) -> R {
     let id = match v {
         Some(id) => id,
         // The default `{3D}` when asked for and not made yet keeps its own name; a new camera view is named by number.
-        None if default_3d => s.model_mut().insert(Element::View3D(View3D { camera: Some(set), ..View3D::default_view() })),
+        None if default_3d => s.model_mut().insert(Element::View3D(View3D { camera: Some(set), ..crate::element_views::default_view3d() })),
         None => {
             let name = match string(c, p, "name")? {
                 Some(n) => n,
                 None => s.model.free_view_name(s.model.language.word("Camera"), true),
             };
-            s.model_mut().insert(Element::View3D(View3D { name, camera: Some(set), ..View3D::default_view() }))
+            s.model_mut().insert(Element::View3D(View3D { name, camera: Some(set), ..crate::element_views::default_view3d() }))
         }
     };
     if let Some(Element::View3D(v3)) = s.model_mut().elements.get_mut(id) {
@@ -7219,7 +7219,7 @@ fn work_plane(s: &mut Session, p: &Value) -> R {
     let resolved = plane.as_ref().map_or_else(|| m.work_plane(view).resolve(m), |wp| wp.resolve(m)).map_err(|e| bad(c, e))?;
     let v = match view {
         Some(v) => v,
-        None => s.model_mut().insert(Element::View3D(View3D::default_view())),
+        None => s.model_mut().insert(Element::View3D(crate::element_views::default_view3d())),
     };
     if let Some(Element::View3D(v3)) = s.model_mut().elements.get_mut(v) {
         v3.work_plane = plane;
@@ -10270,7 +10270,7 @@ fn level(s: &mut Session, p: &Value) -> R {
         },
     };
     let elevation_base = origin_param(c, p)?;
-    let id = s.model_mut().insert(Element::Level(Level { extent, elevation_base, ..Level::new(name.clone(), elevation) }));
+    let id = s.model_mut().insert(Element::Level(Level { extent, elevation_base, ..crate::element_views::new_level(name.clone(), elevation) }));
     Ok(json!({"id": id, "name": name}))
 }
 
@@ -10806,7 +10806,7 @@ fn image(s: &mut Session, p: &Value) -> R {
     }
     let placed =
         crate::model::PlacedImage { picture: id.clone(), level, at, width, view, path, page, front, flip_x: false, flip_y: false, snaps };
-    let height = placed.height(m);
+    let height = crate::element_views::image_height(&placed, m);
     let missing = m.pdfs.get(&id).map(|d| d.missing_fonts().to_vec()).unwrap_or_default();
     let new = m.insert(Element::Image(placed));
     let mut out = json!({"id": new, "picture": id, "size": [w, h], "width": width, "height": height});
@@ -12134,7 +12134,7 @@ fn panel_schedule(s: &mut Session, p: &Value) -> R {
             None => return Err(bad(c, "`panel` is required")),
         };
         electrical::board(m, board).ok_or_else(|| bad(c, format!("element {board} is not a distribution board")))?;
-        let mut v = PanelSchedule::new(String::new(), m.guid(board));
+        let mut v = crate::panel_schedule::new_panel_schedule(String::new(), m.guid(board));
         apply(&mut v);
         if name.is_none() {
             v.name = m.free_view_name(&format!("Panel Schedule {board}"), false);
@@ -13378,7 +13378,7 @@ fn show_mass(s: &mut Session, p: &Value) -> R {
 fn wall_by_face(s: &mut Session, p: &Value) -> R {
     let c = "wall_by_face";
     let (mass, ms) = mass_of(c, &s.model, p)?;
-    let (ring, crown) = (ms.footprint(), ms.top_ring());
+    let (ring, crown) = (crate::massing::footprint(&ms), crate::massing::top_ring(&ms));
     let n = ring.len();
     // A wall stands plumb, so only on a face whose top edge is right over its bottom edge.
     let faces: BTreeSet<usize> = match p.get("faces") {
@@ -13725,16 +13725,16 @@ fn curtain_panel_wall(s: &mut Session, p: &Value) -> R {
 
 fn floor_by_face(s: &mut Session, p: &Value) -> R {
     let (mass, ms) = mass_of("floor_by_face", &s.model, p)?;
-    let (level, offset) = ms.top_face();
-    let made = floor(s, &passing(p, &["type"], json!({"boundary": ms.top_ring(), "level": level, "offset": offset})))?;
+    let (level, offset) = crate::massing::top_face(&ms);
+    let made = floor(s, &passing(p, &["type"], json!({"boundary": crate::massing::top_ring(&ms), "level": level, "offset": offset})))?;
     mark(s, &made["id"], massing::FACE, json!({"mass": mass, "face": "top"}));
     Ok(made)
 }
 
 fn roof_by_face(s: &mut Session, p: &Value) -> R {
     let (mass, ms) = mass_of("roof_by_face", &s.model, p)?;
-    let (level, offset) = ms.top_face();
-    let q = json!({"boundary": ms.top_ring(), "level": level, "offset": offset, "slope": 0, "overhang": 0});
+    let (level, offset) = crate::massing::top_face(&ms);
+    let q = json!({"boundary": crate::massing::top_ring(&ms), "level": level, "offset": offset, "slope": 0, "overhang": 0});
     let made = roof(s, &passing(p, &["type", "slope", "overhang"], q))?;
     mark(s, &made["id"], massing::FACE, json!({"mass": mass, "face": "top"}));
     Ok(made)
@@ -13801,7 +13801,7 @@ fn room(s: &mut Session, p: &Value) -> R {
             _ => None,
         })),
     };
-    let mut r = Room::new(level, point, name, number.clone());
+    let mut r = crate::rooms::new_room(level, point, name, number.clone());
     r.type_name = type_param(c, p, m, "room")?;
     if !m.types.room.contains_key(&r.type_name) {
         let names: Vec<&str> = m.types.room.keys().map(String::as_str).collect();
@@ -14062,7 +14062,7 @@ fn dimension_3d(s: &mut Session, p: &Value) -> R {
     };
     let view = match view {
         Some(v) => v,
-        None => s.model_mut().insert(Element::View3D(View3D::default_view())),
+        None => s.model_mut().insert(Element::View3D(crate::element_views::default_view3d())),
     };
     let d = Dimension3D { view: s.model.guid(view), refs, at, type_name };
     let length = crate::dims3d::length(&d);
@@ -14772,7 +14772,7 @@ fn spot(s: &mut Session, p: &Value) -> R {
         })?)),
         (None, None) => None,
     };
-    let sp = Spot { host, origin: origin_param(c, p)?, ..Spot::new(m.guid(view), at) };
+    let sp = Spot { host, origin: origin_param(c, p)?, ..crate::element_views::new_spot(m.guid(view), at) };
     let elevation = m.spot_reads(&sp).map(hundredth);
     let host = host.and_then(|h| m.elements.id(h));
     let id = s.model_mut().insert(Element::Spot(sp));
@@ -14888,7 +14888,7 @@ fn spot_coordinate(s: &mut Session, p: &Value) -> R {
         leader: flag_or(c, p, "leader", true)?,
         shoulder: flag_or(c, p, "shoulder", true)?,
         end: point_opt(c, p, "end")?,
-        ..Spot::new(m.guid(view), at)
+        ..crate::element_views::new_spot(m.guid(view), at)
     };
     let read = m.spot_coordinate(&sp);
     let text = m.spot_coordinate_text(&sp);
@@ -14989,7 +14989,7 @@ fn spot_slope(s: &mut Session, p: &Value) -> R {
         let place = format!("[{}, {}] on {}", at.0, at.1, level_name(m, level));
         bad(c, format!("no slope to read at {place}; place it on a floor or a roof"))
     })?;
-    let sp = Spot { host: Some(m.guid(host)), slope: true, ..Spot::new(m.guid(view), at) };
+    let sp = Spot { host: Some(m.guid(host)), slope: true, ..crate::element_views::new_spot(m.guid(view), at) };
     let read = m.spot_slope(&sp);
     let id = s.model_mut().insert(Element::Spot(sp));
     Ok(
@@ -15553,12 +15553,11 @@ fn unslope(lines: &[SketchLine]) -> Vec<SketchLine> {
 /// slope), else 0. Empty when none has a slope, and for a footprint too big to pitch, whose slopes nothing reads.
 fn slopes_of_edges(r: &Roof, lines: &[SketchLine], was: &[((P2, P2), f64)]) -> Vec<f64> {
     let said: Vec<(Vec<P2>, f64)> = lines.iter().filter_map(|l| Some((l.points(), l.slope?))).collect();
-    if r.edges().count() > crate::model::MAX_ROOF_POINTS || (said.is_empty() && was.iter().all(|(_, s)| *s == 0.0)) {
+    if crate::element_geometry::roof_edges(&r).count() > crate::model::MAX_ROOF_POINTS || (said.is_empty() && was.iter().all(|(_, s)| *s == 0.0)) {
         return Vec::new();
     }
     let within = |(a, b): (P2, P2), (c, d): (P2, P2)| geom::dist_to_segment(c, a, b) <= TOL && geom::dist_to_segment(d, a, b) <= TOL;
-    let slopes: Vec<f64> = r
-        .edges()
+    let slopes: Vec<f64> = crate::element_geometry::roof_edges(r)
         .map(|e| {
             let own = said.iter().find(|(drawn, _)| sketch::along(drawn, e.0, e.1)).map(|(_, s)| *s);
             own.or_else(|| was.iter().find(|(old, _)| within(*old, e)).map(|(_, s)| *s)).unwrap_or(0.0)
@@ -15801,12 +15800,11 @@ fn boundary_now(e: &Element) -> Option<Vec<SketchLine>> {
     // A roof's lines say the slope their edges share, when they have one of their own.
     if let Element::Roof(r) = e
         && !r.slopes.is_empty()
-        && r.edges().count() <= crate::model::MAX_ROOF_POINTS
+        && crate::element_geometry::roof_edges(&r).count() <= crate::model::MAX_ROOF_POINTS
     {
         for l in &mut lines {
             let drawn = l.points();
-            let mine: Vec<f64> = r
-                .edges()
+            let mine: Vec<f64> = crate::element_geometry::roof_edges(r)
                 .enumerate()
                 .filter(|(_, (a, b))| sketch::along(&drawn, *a, *b))
                 .map(|(i, _)| r.slopes.get(i).copied().unwrap_or(0.0))
@@ -15866,7 +15864,7 @@ fn edit_boundary(s: &mut Session, p: &Value) -> R {
         Element::Roof(old) => {
             let mut new = Roof { boundary: r.outer, courtyards: r.holes, gables: Vec::new(), sketch: unslope(&lines), ..old.clone() };
             // A slope stays with its edge too, where the edge stays or is cut in two; the lines may say it instead.
-            let was: Vec<((P2, P2), f64)> = old.edges().enumerate().map(|(i, e)| (e, old.slopes.get(i).copied().unwrap_or(0.0))).collect();
+            let was: Vec<((P2, P2), f64)> = crate::element_geometry::roof_edges(&old).enumerate().map(|(i, e)| (e, old.slopes.get(i).copied().unwrap_or(0.0))).collect();
             new.slopes = slopes_of_edges(&new, &lines, &was);
             // A flat one's shape keeps what stays on its top, as a floor's does.
             let holes: Vec<Vec<P2>> = new.courtyards.iter().chain(&new.openings).cloned().collect();
@@ -15874,8 +15872,8 @@ fn edit_boundary(s: &mut Session, p: &Value) -> R {
             // A gable stays where its edge does, either way round.
             let same =
                 |(a, b): (P2, P2), (c, d): (P2, P2)| (a.dist(c) <= TOL && b.dist(d) <= TOL) || (a.dist(d) <= TOL && b.dist(c) <= TOL);
-            let kept: Vec<(P2, P2)> = old.edges().enumerate().filter(|(i, _)| old.gables.contains(i)).map(|(_, e)| e).collect();
-            new.gables = new.edges().enumerate().filter(|(_, e)| kept.iter().any(|k| same(*k, *e))).map(|(i, _)| i).collect();
+            let kept: Vec<(P2, P2)> = crate::element_geometry::roof_edges(&old).enumerate().filter(|(i, _)| old.gables.contains(i)).map(|(_, e)| e).collect();
+            new.gables = crate::element_geometry::roof_edges(&new).enumerate().filter(|(_, e)| kept.iter().any(|k| same(*k, *e))).map(|(i, _)| i).collect();
             Element::Roof(new)
         }
         _ => return Err(bad(c, format!("{id} isn't a floor, a ceiling, a roof's footprint or a shaft"))),
@@ -16879,7 +16877,7 @@ fn visual_style(s: &mut Session, p: &Value) -> R {
         |view: Option<Id>, m: &Model| view.and_then(|v| graphics::graphics_of(m, v)).map_or_else(Default::default, |g| g.resolved(m).style);
     let view = match (style, view) {
         (Some(style), view) if style != has(view, m) => {
-            let v = view.unwrap_or_else(|| s.model_mut().insert(Element::View3D(View3D::default_view())));
+            let v = view.unwrap_or_else(|| s.model_mut().insert(Element::View3D(crate::element_views::default_view3d())));
             change_graphics(s, v, |g| g.style = style);
             Some(v)
         }
@@ -16906,7 +16904,7 @@ fn view_detail(s: &mut Session, p: &Value) -> R {
         };
         let view = match (level, view) {
             (Some(level), view) if level != has(view, &s.model) => {
-                let v = view.unwrap_or_else(|| s.model_mut().insert(Element::View3D(View3D::default_view())));
+                let v = view.unwrap_or_else(|| s.model_mut().insert(Element::View3D(crate::element_views::default_view3d())));
                 change_graphics(s, v, |g| g.detail = level);
                 Some(v)
             }
@@ -17097,7 +17095,7 @@ fn title_values(s: &mut Session, p: &Value) -> R {
                 s.model_mut().title_values = values;
             }
             for (f, v) in info {
-                if s.model.project_info().and_then(|(_, i)| i.get(f)).unwrap_or("") != v {
+                if s.model.project_info().and_then(|(_, i)| crate::project_info::field(i, f)).unwrap_or("") != v {
                     s.model_mut().set_info(f, v);
                 }
             }
@@ -17328,7 +17326,7 @@ fn place(s: &mut Session, p: &Value) -> R {
                         name: n.clone(),
                         azimuth: num(c, p, "azimuth")?.unwrap_or(view3d::AZIMUTH),
                         elevation: num(c, p, "elevation")?.unwrap_or(view3d::ELEVATION),
-                        ..View3D::default_view()
+                        ..crate::element_views::default_view3d()
                     })),
                     (None, _) => return Err(bad(c, format!("no level, section, elevation, schedule or 3D view named `{n}`"))),
                 }
@@ -17538,7 +17536,7 @@ fn material(s: &mut Session, p: &Value) -> R {
 
 /// The pictures no material's texture or image fill and no title block's logo is made of, taken out of the project.
 fn prune_images(m: &mut Model) {
-    let mut used: BTreeSet<String> = m.materials.values().flat_map(crate::model::Material::pictures).map(|t| t.image.clone()).collect();
+    let mut used: BTreeSet<String> = m.materials.values().flat_map(crate::materials::pictures).map(|t| t.image.clone()).collect();
     used.extend(m.title_blocks.values().flat_map(|t| t.logos.iter().map(|l| l.image.clone())));
     m.images.retain(|id, _| used.contains(id));
 }
@@ -17764,7 +17762,7 @@ pub(crate) fn parameter(s: &mut Session, p: &Value) -> R {
         let held = model_groups.values_mut().chain(detail_groups.values_mut()).flat_map(|t| t.members.iter_mut().map(|x| &mut x.element));
         for e in elements.values_mut().chain(held) {
             if let Element::Schedule(sc) = e {
-                if gone.contains(&sc.category()) {
+                if gone.contains(&crate::element_views::schedule_category(sc)) {
                     sc.fields.retain(|f| f.name != name || f.formula.is_some());
                     sc.filters.retain(|f| f.field != name);
                     sc.sort.retain(|s| s.field != name);
@@ -20442,7 +20440,7 @@ fn room_finish(s: &mut Session, p: &Value) -> R {
     };
     let Some(Element::Room(r)) = m.elements.get(room) else { return Err(bad(c, format!("no room {room}"))) };
     let wanted = m.types.room.get(&r.type_name).and_then(|t| t.finish(part)).is_some();
-    let now = r.finish(part);
+    let now = crate::rooms::room_finish(r, part);
     let then = match (choice(c, p, "action", &["disconnect", "regenerate", ""], "")?, now) {
         ("disconnect", Finish::Connected(_)) => Finish::Disconnected,
         ("disconnect", _) => return Err(bad(c, format!("room {room} has no {} connected to it", part.name()))),
@@ -20464,7 +20462,7 @@ fn room_finish(s: &mut Session, p: &Value) -> R {
     };
     let was = now.connected().and_then(|g| m.elements.id(g));
     if let Some(Element::Room(r)) = s.model_mut().elements.get_mut(room) {
-        *r.finish_mut(part) = then;
+        *crate::rooms::room_finish_mut(r, part) = then;
     }
     Ok(
         json!({"room": room, "part": part.name(), "was": was, "state": if then == Finish::Disconnected { "disconnected" } else { "regenerating" }}),
@@ -20523,8 +20521,8 @@ fn modify(s: &mut Session, p: &Value) -> R {
                         .filter(|n| n.is_finite() && *n > 0.0)
                         .ok_or_else(|| bad(c, format!("image {id}: `{k}` is a number above 0, not {val}")))?;
                     let width = match k.as_str() {
-                        "height" => im.height(m).filter(|h| *h > 0.0).map(|h| n * im.width / h),
-                        _ => im.paper(m).map(|[w, _]| n * w),
+                        "height" => crate::element_views::image_height(&im, m).filter(|h| *h > 0.0).map(|h| n * im.width / h),
+                        _ => crate::element_views::image_paper(&im, m).map(|[w, _]| n * w),
                     };
                     let width = width.ok_or_else(|| bad(c, format!("image {id} is no PDF's page: give its `width`")))?;
                     obj.insert("width".into(), json!(width));
@@ -21142,13 +21140,24 @@ fn side_mirrored(m: &Model, e: &Element) -> Option<Element> {
 
 /// The doors and windows whose host is one of `hosts`: what a wall carries when it moves or turns round.
 fn hosted_openings(m: &Model, hosts: &BTreeSet<Guid>) -> Vec<Id> {
-    m.elements
-        .iter()
-        .filter_map(|(&id, e)| match e {
-            Element::Door(o) | Element::Window(o) if hosts.contains(&o.host) => Some(id),
-            _ => None,
-        })
-        .collect()
+    let lookup = m.lookup();
+    let mut ids = BTreeSet::new();
+    for host in hosts {
+        ids.extend(lookup.referrers(host).filter(|id| {
+            matches!(m.elements.get(*id), Some(Element::Door(o) | Element::Window(o)) if o.host == *host)
+        }));
+    }
+    ids.into_iter().collect()
+}
+
+/// Element replacements and post-apply work prepared from one immutable model.
+/// A tag needs its new host position after the replacements; mirror also adjusts dimension references.
+struct Relocation {
+    snapshot: Arc<Model>,
+    replacements: Vec<(Id, Element)>,
+    tag_heads: Vec<(Id, P2)>,
+    mirrored_hosts: Option<BTreeSet<Guid>>,
+    mirror: bool,
 }
 
 /// An error naming the pinned elements among `ids`, which command `c` would `verb`; a command that changes where an
@@ -21171,8 +21180,8 @@ fn refuse_pinned(c: &str, m: &Model, ids: &[Id], verb: &str) -> Result<(), Strin
 /// Take elements by `mo`, keeping walls joined: walls joined to a taken wall stretch to stay
 /// joined, and doors and windows in walls that changed keep their place or go with their wall.
 /// With `end` (`Some(true)` the start, `Some(false)` the end), only that end of one wall or one run goes.
-fn relocate(c: &str, s: &mut Session, ids: &[Id], mo: &Motion, end: Option<bool>) -> Result<(), String> {
-    let m = &s.model;
+fn plan_relocation(c: &str, snapshot: Arc<Model>, ids: &[Id], mo: &Motion, end: Option<bool>) -> Result<Relocation, String> {
+    let m = snapshot.as_ref();
     // The walls, and what points at each: found among those, not every element.
     let lookup = m.lookup();
     // What is on a face of a floor, a ceiling or a roof taken whole goes with it, as Revit's hosted elements do; what is
@@ -21253,7 +21262,9 @@ fn relocate(c: &str, s: &mut Session, ids: &[Id], mo: &Motion, end: Option<bool>
             taken.entry(*id).or_insert_with(|| (before.clone(), after.clone()));
         }
     }
-    let index = crate::walls::Index::new(m);
+    // An annotation or an unhosted component does not need the spatial index.
+    let index = std::cell::OnceCell::new();
+    let index = || index.get_or_init(|| m.wall_index());
     let thickest = m.types.wall.values().map(|t| t.thickness).filter(|t| t.is_finite()).fold(0.0, f64::max);
     // What a taken end may slide along: neither taken nor riding a taken wall.
     let staying = |other: Id| !moving.contains(&other) && !glued_moving.contains(&other);
@@ -21273,7 +21284,7 @@ fn relocate(c: &str, s: &mut Session, ids: &[Id], mo: &Motion, end: Option<bool>
                     Some((o.start, o.end))
                 })
                 .or_else(|| {
-                    host_line(was, index.runs_near(was, lo - TOL, hi + TOL), |other| {
+                    host_line(was, index().runs_near(was, lo - TOL, hi + TOL), |other| {
                         let e = m.elements.get(other).filter(|e| staying(other) && e.category() == "stripfooting")?;
                         let r = e.run().filter(|r| r.join && before.join && crate::runs::flat(r))?;
                         let (rlo, rhi) = m.run_geom(e)?.z_span();
@@ -21294,7 +21305,7 @@ fn relocate(c: &str, s: &mut Session, ids: &[Id], mo: &Motion, end: Option<bool>
             let Some((lo, hi)) = m.run_geom(e).map(|g| g.z_span()) else { continue };
             let line = (after.start, after.end);
             for (end, was) in [(&mut after.start, before.start), (&mut after.end, before.end)] {
-                let host = host_line(was, index.runs_near(was, lo - TOL, hi + TOL), |other| {
+                let host = host_line(was, index().runs_near(was, lo - TOL, hi + TOL), |other| {
                     let oe = m.elements.get(other).filter(|oe| other != *id && staying(other) && oe.category() == category)?;
                     let r = oe.run().filter(|r| r.join && crate::runs::flat(r))?;
                     let (olo, ohi) = m.run_geom(oe)?.z_span();
@@ -21412,7 +21423,7 @@ fn relocate(c: &str, s: &mut Session, ids: &[Id], mo: &Motion, end: Option<bool>
         }
         if n != *w {
             if m.is_pinned(id) {
-                return refuse_pinned(c, m, &[id], "move");
+                refuse_pinned(c, m, &[id], "move")?;
             }
             walls.insert(id, n);
         }
@@ -21442,7 +21453,7 @@ fn relocate(c: &str, s: &mut Session, ids: &[Id], mo: &Motion, end: Option<bool>
             None => crate::glue::mapped(&before, f),
         };
         if m.is_pinned(fid) && before != after {
-            return refuse_pinned(c, m, &[fid], "move");
+            refuse_pinned(c, m, &[fid], "move")?;
         }
         taken.insert(fid, (before.clone(), after.clone()));
         glued.push((fid, before, after));
@@ -21466,7 +21477,7 @@ fn relocate(c: &str, s: &mut Session, ids: &[Id], mo: &Motion, end: Option<bool>
             })
             .flat_map(|(id, (before, _))| {
                 let (lo, hi) = span_of(id).unwrap_or((0.0, 0.0));
-                index.runs_near_box(box_of(before), 2.0 * TOL, lo, hi)
+                index().runs_near_box(box_of(before), 2.0 * TOL, lo, hi)
             })
             .collect();
         // A strip footing ending on a taken wall follows it too: the touch of its top with the wall's base
@@ -21476,7 +21487,7 @@ fn relocate(c: &str, s: &mut Session, ids: &[Id], mo: &Motion, end: Option<bool>
                 continue;
             }
             let (lo, hi) = (m.base_z(before), m.top_z(before));
-            met.extend(index.runs_near_box(crate::derived::axis_box(before), 2.0 * TOL, lo - TOL, hi + TOL));
+            met.extend(index().runs_near_box(crate::derived::axis_box(before), 2.0 * TOL, lo - TOL, hi + TOL));
         }
         for id in met {
             if moving.contains(&id) {
@@ -21546,7 +21557,7 @@ fn relocate(c: &str, s: &mut Session, ids: &[Id], mo: &Motion, end: Option<bool>
             }
             if n != *r {
                 if m.is_pinned(id) {
-                    return refuse_pinned(c, m, &[id], "move");
+                    refuse_pinned(c, m, &[id], "move")?;
                 }
                 if let Some(moved_run) = Element::of_run(category, n) {
                     others.push((id, moved_run));
@@ -21586,16 +21597,34 @@ fn relocate(c: &str, s: &mut Session, ids: &[Id], mo: &Motion, end: Option<bool>
         others.retain(|(other, _)| *other != id);
         others.push((id, if matches!(e, Element::Door(_)) { Element::Door(o) } else { Element::Window(o) }));
     }
+    // Preserve the last replacement for an id and only write records that actually change.
+    let mut replacements: BTreeMap<Id, Element> =
+        walls.into_iter().map(|(id, w)| (id, Element::Wall(w))).chain(sides).chain(others).collect();
+    replacements.retain(|id, after| m.elements.get(*id) != Some(after) || (mo.mirror && matches!(after, Element::Mass(_))));
+    Ok(Relocation {
+        snapshot,
+        replacements: replacements.into_iter().collect(),
+        tag_heads: heads,
+        mirrored_hosts: (mo.mirror && end.is_none()).then_some(moving_guids),
+        mirror: mo.mirror,
+    })
+}
+
+fn apply_relocation(c: &str, s: &mut Session, plan: Relocation) -> Result<(), String> {
+    let Relocation { snapshot, replacements, tag_heads, mirrored_hosts, mirror } = plan;
+    // Until read dependencies (including spatial queries) are tracked, any different
+    // snapshot must be replanned, including one with apparently disjoint writes.
+    if !Arc::ptr_eq(&s.model, &snapshot) {
+        return Err(bad(c, "the model changed while preparing the move; prepare it again"));
+    }
+    drop(snapshot);
+    if replacements.is_empty() && tag_heads.is_empty() && mirrored_hosts.is_none() {
+        return Ok(());
+    }
     let m = s.model_mut();
     let mut flipped = Vec::new();
-    for (id, w) in walls {
-        m.elements.insert(id, Element::Wall(w));
-    }
-    for (id, e) in sides {
-        m.elements.insert(id, e);
-    }
-    for (id, e) in others {
-        if mo.mirror && matches!(e, Element::Mass(_)) {
+    for (id, e) in replacements {
+        if mirror && matches!(e, Element::Mass(_)) {
             flipped.push(id);
         }
         m.elements.insert(id, e);
@@ -21605,7 +21634,7 @@ fn relocate(c: &str, s: &mut Session, ids: &[Id], mo: &Motion, end: Option<bool>
     }
     // Dimensions keep to the same lines of mirrored walls, which run the other way: their starts
     // and ends swap, and their doors' and windows' jambs.
-    if mo.mirror && end.is_none() {
+    if let Some(moving_guids) = mirrored_hosts {
         let hosts: BTreeMap<Guid, Guid> = m
             .elements
             .with_guids()
@@ -21629,10 +21658,61 @@ fn relocate(c: &str, s: &mut Session, ids: &[Id], mo: &Motion, end: Option<bool>
             }
         }
     }
-    for (id, head) in heads {
+    for (id, head) in tag_heads {
         place_tag(m, id, head);
     }
     Ok(())
+}
+
+fn relocate(c: &str, s: &mut Session, ids: &[Id], mo: &Motion, end: Option<bool>) -> Result<(), String> {
+    let plan = plan_relocation(c, Arc::clone(&s.model), ids, mo, end)?;
+    apply_relocation(c, s, plan)
+}
+
+#[cfg(test)]
+mod relocation_tests {
+    use super::*;
+
+    fn wall(s: &mut Session, a: [i64; 2], b: [i64; 2]) -> Id {
+        s.execute("wall", &json!({"points": [a, b]})).unwrap()["ids"][0].as_u64().unwrap()
+    }
+
+    #[test]
+    fn relocation_plan_is_read_only_and_refuses_a_stale_snapshot() {
+        let mut s = Session::new();
+        let id = wall(&mut s, [0, 0], [8000, 0]);
+        let joined = wall(&mut s, [8000, 0], [8000, 6000]);
+        let unrelated = wall(&mut s, [20000, 0], [28000, 0]);
+        let snapshot = Arc::clone(&s.model);
+        let by = P2(0.0, 1000.0);
+        let motion = Motion { map: &|q| q + by, slide: Some(by), mirror: false };
+        let plan = plan_relocation("move", Arc::clone(&snapshot), &[id], &motion, None).unwrap();
+        assert!(Arc::ptr_eq(&snapshot, &s.model));
+        assert_eq!(s.model.wall(id).unwrap().start, P2(0.0, 0.0));
+        assert!(plan.replacements.iter().any(|(i, _)| *i == id));
+        assert!(plan.replacements.iter().any(|(i, _)| *i == joined));
+        assert!(!plan.replacements.iter().any(|(i, _)| *i == unrelated));
+        s.execute("move", &json!({"ids": [unrelated], "by": [10, 0]})).unwrap();
+        let current = Arc::clone(&s.model);
+        assert!(apply_relocation("move", &mut s, plan).is_err());
+        assert!(Arc::ptr_eq(&current, &s.model));
+    }
+
+    #[test]
+    fn relocation_command_preserves_single_step_undo_and_redo() {
+        let mut s = Session::new();
+        let id = wall(&mut s, [0, 0], [8000, 0]);
+        let joined = wall(&mut s, [8000, 0], [8000, 6000]);
+        let before = Arc::clone(&s.model);
+        let start = s.model.wall(joined).unwrap().start;
+        s.execute("move", &json!({"ids": [id], "by": [0, 1000]})).unwrap();
+        let after = Arc::clone(&s.model);
+        assert_ne!(after.wall(joined).unwrap().start, start);
+        s.execute("undo", &json!({})).unwrap();
+        assert_eq!(&*s.model, &*before);
+        s.execute("redo", &json!({})).unwrap();
+        assert_eq!(&*s.model, &*after);
+    }
 }
 
 /// Copies of elements taken by `mo`, with the doors and windows of copied walls; the copies' ids.
@@ -22481,7 +22561,7 @@ fn paste(s: &mut Session, p: &Value) -> R {
     let view = match p.get("view") {
         _ if default_3d => Some(match s.model.default_3d() {
             Some(v) => v,
-            None => s.model_mut().insert(Element::View3D(View3D::default_view())),
+            None => s.model_mut().insert(Element::View3D(crate::element_views::default_view3d())),
         }),
         v if absent(v) => None,
         Some(_) => Some(view_param(c, &s.model, p, true)?),
@@ -24350,7 +24430,7 @@ fn fill_pattern(s: &mut Session, p: &Value) -> R {
         if let Some((user, _)) = m.region_types.iter().find(|(_, t)| uses(t)) {
             return Err(bad(c, format!("filled region type `{user}` fills with `{name}`; give it another first")));
         }
-        let shows = |x: &crate::model::Material| x.fills().any(|n| *n == name);
+        let shows = |x: &crate::model::Material| crate::materials::fills(x).any(|n| *n == name);
         if let Some((user, _)) = m.materials.iter().find(|(_, x)| shows(x)) {
             return Err(bad(c, format!("material `{user}` shows `{name}`; give it another first")));
         }
@@ -24421,7 +24501,7 @@ fn repeating_detail(s: &mut Session, p: &Value) -> R {
     let spacing = num(c, p, "spacing")?.ok_or_else(|| bad(c, "`spacing`, mm from one group to the next, is required"))?;
     let view = m.guid(view_param(c, m, p, true)?);
     let r = crate::groups::RepeatingDetail { view, type_name, start, end, spacing, mirrored: flag(c, p, "mirrored")? };
-    let count = r.places().map_or(0, |v| v.len());
+    let count = crate::groups::repeat_places(&r).map_or(0, |v| v.len());
     let id = s.model_mut().insert(Element::RepeatingDetail(r));
     Ok(json!({"id": id, "count": count}))
 }

@@ -82,7 +82,7 @@ pub fn settle(v: &mut Section) -> bool {
     let look = if d > 0.0 { n * -1.0 } else { n };
     let along = P2(look.1, -look.0);
     let (mut mid, half) = ((v.start + v.end) * 0.5, v.start.dist(v.end) / 2.0);
-    if v.mark.is_some() && v.looking().dot(look) < 0.0 && side(mid) * d < 0.0 {
+    if v.mark.is_some() && crate::element_views::section_looking(&v).dot(look) < 0.0 && side(mid) * d < 0.0 {
         mid = mid - n * (2.0 * side(mid));
     }
     let (start, end) = (mid - along * half, mid + along * half);
@@ -130,7 +130,7 @@ impl Part {
 
 /// The line a view sees as far as, when its far clip is on: its own line, `depth` on the way it looks.
 pub fn far(v: &Section) -> Option<Line> {
-    let by = v.looking() * v.depth?;
+    let by = crate::element_views::section_looking(&v) * v.depth?;
     Some((v.start + by, v.end + by))
 }
 
@@ -152,7 +152,7 @@ pub fn grips(v: &Section) -> Vec<(Part, P2)> {
 /// The error says why a part doesn't move.
 pub fn dragged(v: &Section, elevation: bool, part: Part, by: P2) -> Result<Section, String> {
     let mut v = v.clone();
-    let (look, u) = (v.looking(), (v.end - v.start).unit());
+    let (look, u) = (crate::element_views::section_looking(&v), (v.end - v.start).unit());
     // Its mark stays where it is while its line changes under it.
     let pin = |v: &mut Section| {
         if elevation {
@@ -245,7 +245,7 @@ mod tests {
     /// Where the elevation's mark stands (the middle of its line) and the way it looks, to the millimetre.
     fn mark(s: &Session, e: Id) -> ((i64, i64), (i64, i64)) {
         let v = s.model.section(e).unwrap();
-        let (mid, l) = ((v.start + v.end) * 0.5, v.looking());
+        let (mid, l) = ((v.start + v.end) * 0.5, crate::element_views::section_looking(&v));
         ((mid.0.round() as i64, mid.1.round() as i64), (l.0.round() as i64, l.1.round() as i64))
     }
 
@@ -261,7 +261,7 @@ mod tests {
         // Clicked on the wall, a little to its south-east: the mark stands out from it on that side, looking back.
         let e = id(&run(&mut s, "elevation", json!({"on": wall, "at": [3050, 2950]})));
         let v = s.model.section(e).unwrap().clone();
-        let (mid, look) = ((v.start + v.end) * 0.5, v.looking());
+        let (mid, look) = ((v.start + v.end) * 0.5, crate::element_views::section_looking(&v));
         let north_west = P2(-1.0, 1.0).unit();
         assert!((look - north_west).length() < 1e-6, "{look:?}");
         assert!(((mid - P2(3000.0, 3000.0)).dot(north_west) + 1500.0).abs() < 1e-3, "1.5 m out from the centre line: {mid:?}");
@@ -416,20 +416,20 @@ mod tests {
         run(&mut s, "move", json!({"ids": [e], "by": [3000, -1000], "end": "mark"}));
         assert_eq!(line(&s), was);
         assert_eq!(s.model.section(e).unwrap().mark, Some(P2(7000.0, -3000.0)));
-        assert_eq!(s.model.section(e).unwrap().looking(), P2(0.0, 1.0));
+        assert_eq!(crate::element_views::section_looking(s.model.section(e).unwrap()), P2(0.0, 1.0));
         // Past the wall: it looks back at it, and its line comes over, as far from the wall as it was.
         run(&mut s, "move", json!({"ids": [e], "by": [0, 4000], "end": "mark"}));
         let v = s.model.section(e).unwrap().clone();
-        assert_eq!((v.mark, v.looking()), (Some(P2(7000.0, 1000.0)), P2(0.0, -1.0)));
+        assert_eq!((v.mark, crate::element_views::section_looking(&v)), (Some(P2(7000.0, 1000.0)), P2(0.0, -1.0)));
         assert_eq!((v.start, v.end), (P2(was.1.0, 2000.0), P2(was.0.0, 2000.0)));
         // Moved whole, mark and line go together and it looks the same way.
         run(&mut s, "move", json!({"ids": [e], "by": [0, 500]}));
         let v = s.model.section(e).unwrap().clone();
-        assert_eq!((v.mark, v.start.1, v.looking()), (Some(P2(7000.0, 1500.0)), 2500.0, P2(0.0, -1.0)));
+        assert_eq!((v.mark, v.start.1, crate::element_views::section_looking(&v)), (Some(P2(7000.0, 1500.0)), 2500.0, P2(0.0, -1.0)));
         // Whole across the wall: it turns round where it stands.
         run(&mut s, "move", json!({"ids": [e], "by": [0, -5000]}));
         let v = s.model.section(e).unwrap().clone();
-        assert_eq!((v.mark, v.start.1, v.end.1, v.looking()), (Some(P2(7000.0, -3500.0)), -2500.0, -2500.0, P2(0.0, 1.0)));
+        assert_eq!((v.mark, v.start.1, v.end.1, crate::element_views::section_looking(&v)), (Some(P2(7000.0, -3500.0)), -2500.0, -2500.0, P2(0.0, 1.0)));
         // A section has no mark of its own.
         let cut = id(&run(&mut s, "section", json!({"start": [0, -1000], "end": [0, 1000]})));
         let err = s.execute("move", &json!({"ids": [cut], "by": [1, 1], "end": "mark"})).unwrap_err();

@@ -440,11 +440,11 @@ fn a_shape_picks_its_nearest_point_or_corner_else_an_edges_ends() {
     let f = slab(&mut s);
     run(&mut s, "edit_shape", json!({"id": f, "points": [{"at": [4000, 3000], "z": -30}], "lines": [{"a": [0, 6000], "b": [4000, 3000]}]}));
     let Some(crate::model::Element::Floor(fl)) = s.model.elements.get(f) else { panic!("no floor") };
-    assert_eq!(fl.shape_pick(P2(4040.0, 2980.0), 100.0), [P2(4000.0, 3000.0)]);
-    assert_eq!(fl.shape_pick(P2(30.0, 20.0), 100.0), [P2(0.0, 0.0)]);
-    assert_eq!(fl.shape_pick(P2(4000.0, 50.0), 100.0), [P2(0.0, 0.0), P2(8000.0, 0.0)]);
-    assert_eq!(fl.shape_pick(P2(2000.0, 4520.0), 100.0), [P2(0.0, 6000.0), P2(4000.0, 3000.0)], "the split line");
-    assert!(fl.shape_pick(P2(2000.0, 2000.0), 100.0).is_empty());
+    assert_eq!(crate::element_geometry::floor_shape_pick(fl, P2(4040.0, 2980.0), 100.0), [P2(4000.0, 3000.0)]);
+    assert_eq!(crate::element_geometry::floor_shape_pick(fl, P2(30.0, 20.0), 100.0), [P2(0.0, 0.0)]);
+    assert_eq!(crate::element_geometry::floor_shape_pick(fl, P2(4000.0, 50.0), 100.0), [P2(0.0, 0.0), P2(8000.0, 0.0)]);
+    assert_eq!(crate::element_geometry::floor_shape_pick(fl, P2(2000.0, 4520.0), 100.0), [P2(0.0, 6000.0), P2(4000.0, 3000.0)], "the split line");
+    assert!(crate::element_geometry::floor_shape_pick(fl, P2(2000.0, 2000.0), 100.0).is_empty());
 }
 
 #[test]

@@ -1587,7 +1587,7 @@ impl crate::model::Element {
                 None => f(&Kind::Type(category), &mut o.type_name),
             },
             Element::Circuit(c) => {
-                for v in c.voltages_mut() {
+                for v in crate::electrical::circuit_voltages_mut(c) {
                     f(&Kind::Voltage, v);
                 }
                 if let Some(w) = &mut c.wires {
@@ -1628,7 +1628,7 @@ impl crate::model::Element {
             Element::Dimension3D(d) => f(&Kind::DimensionType, &mut d.type_name),
             Element::Grid(g) => f(&Kind::GridType, &mut g.type_name),
             // Neither the built-in one nor none is an entry of the library.
-            Element::Sheet(sh) if !sh.title_block.is_empty() && !sh.has_no_title_block() => f(&Kind::TitleBlock, &mut sh.title_block),
+            Element::Sheet(sh) if !sh.title_block.is_empty() && !crate::element_views::sheet_has_no_title_block(&sh) => f(&Kind::TitleBlock, &mut sh.title_block),
             Element::Spot(sp) => {
                 if let Some(t) = &mut sp.type_name {
                     f(&Kind::SpotCoordinateType, t);
@@ -1715,7 +1715,7 @@ impl Model {
             }
         }
         for m in self.materials.values_mut() {
-            for tx in m.pictures_mut().filter(|tx| !tx.image.is_empty()) {
+            for tx in crate::materials::pictures_mut(m).filter(|tx| !tx.image.is_empty()) {
                 f(&Kind::Picture, &mut tx.image);
             }
         }
@@ -1754,7 +1754,7 @@ impl Model {
             m.element.lib_refs_mut(f);
         }
         for x in self.materials.values_mut() {
-            for p in x.fills_mut() {
+            for p in crate::materials::fills_mut(x) {
                 f(&Kind::FillPattern, p);
             }
         }

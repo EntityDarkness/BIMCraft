@@ -6,7 +6,7 @@ use super::*;
 fn lens(h: &Harness<BimApp>) -> Option<f64> {
     let m = &h.state().session.model;
     match m.default_3d().and_then(|v| m.elements.get(v)) {
-        Some(Element::View3D(v)) => v.lens(),
+        Some(Element::View3D(v)) => bimcraft_core::element_views::view3d_lens(v),
         _ => None,
     }
 }

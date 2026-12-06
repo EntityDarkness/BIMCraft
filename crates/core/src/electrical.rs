@@ -935,11 +935,9 @@ pub struct Circuit {
     pub wires: Option<Wires>,
 }
 
-impl Circuit {
-    /// The names of the library entries it holds, for what renames them: its voltage and its wire types.
-    pub(crate) fn voltages_mut(&mut self) -> impl Iterator<Item = &mut String> {
-        self.voltage.iter_mut()
-    }
+/// The names of the library entries it holds, for what renames them: its voltage and its wire types.
+pub(crate) fn circuit_voltages_mut(value: &mut Circuit) -> impl Iterator<Item = &mut String> {
+    value.voltage.iter_mut()
 }
 
 /// The distribution board `panel` names, and the distribution system it is on.

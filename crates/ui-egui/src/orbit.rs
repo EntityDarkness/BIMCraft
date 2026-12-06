@@ -1723,7 +1723,7 @@ impl BimApp {
         // and its lens is the one it is seen through.
         let active = self.active_3d();
         let three_d = active.and_then(|id| match self.session.model.elements.get(id) {
-            Some(bimcraft_core::model::Element::View3D(v)) => Some((v.camera, v.lens())),
+            Some(bimcraft_core::model::Element::View3D(v)) => Some((v.camera, bimcraft_core::element_views::view3d_lens(v))),
             _ => None,
         });
         let lens = three_d.and_then(|(_, l)| l);
@@ -2789,7 +2789,7 @@ impl BimApp {
     /// the model on the worker, the picture as it was meanwhile.
     pub(crate) fn home3d(&mut self) {
         let view = self.active_3d().and_then(|id| match self.session.model.elements.get(id) {
-            Some(bimcraft_core::model::Element::View3D(v)) => Some((v.camera, v.lens())),
+            Some(bimcraft_core::model::Element::View3D(v)) => Some((v.camera, bimcraft_core::element_views::view3d_lens(v))),
             _ => None,
         });
         match (view, self.orbit.camera) {

@@ -1308,36 +1308,34 @@ pub struct RepeatingDetail {
     pub mirrored: bool,
 }
 
-impl RepeatingDetail {
-    /// Where its groups go: each one's origin and angle. None past [`MAX_REPEATS`].
-    pub fn places(&self) -> Option<Vec<(P2, f64)>> {
-        let along = self.end - self.start;
-        let len = along.length();
-        if !(self.spacing.is_finite() && self.spacing > 0.0 && len.is_finite()) {
-            return None;
-        }
-        let n = (len / self.spacing + 1e-9).floor() + 1.0;
-        if n > MAX_REPEATS as f64 {
-            return None;
-        }
-        let angle = along.1.atan2(along.0).to_degrees();
-        let u = if len > 0.0 { along * (1.0 / len) } else { P2(1.0, 0.0) };
-        Some((0..n as usize).map(|k| (self.start + u * (k as f64 * self.spacing), angle)).collect())
+/// Where its groups go: each one's origin and angle. None past [`MAX_REPEATS`].
+pub fn repeat_places(value: &RepeatingDetail) -> Option<Vec<(P2, f64)>> {
+    let along = value.end - value.start;
+    let len = along.length();
+    if !(value.spacing.is_finite() && value.spacing > 0.0 && len.is_finite()) {
+        return None;
     }
+    let n = (len / value.spacing + 1e-9).floor() + 1.0;
+    if n > MAX_REPEATS as f64 {
+        return None;
+    }
+    let angle = along.1.atan2(along.0).to_degrees();
+    let u = if len > 0.0 { along * (1.0 / len) } else { P2(1.0, 0.0) };
+    Some((0..n as usize).map(|k| (value.start + u * (k as f64 * value.spacing), angle)).collect())
+}
 
-    /// How many times it repeats: none, past [`MAX_REPEATS`].
-    pub fn count(&self) -> usize {
-        self.places().map_or(0, |p| p.len())
-    }
+/// How many times it repeats: none, past [`MAX_REPEATS`].
+pub fn repeat_count(value: &RepeatingDetail) -> usize {
+    repeat_places(value).map_or(0, |p| p.len())
+}
 
-    /// Each repeat's members, placed.
-    pub fn members(&self, m: &Model) -> Vec<Element> {
-        self.places()
-            .unwrap_or_default()
-            .into_iter()
-            .flat_map(|(at, angle)| placed_type(m, &self.type_name, self.view, Placement { at, angle, mirrored: self.mirrored }))
-            .collect()
-    }
+/// Each repeat's members, placed.
+pub fn repeat_members(value: &RepeatingDetail, m: &Model) -> Vec<Element> {
+    repeat_places(value)
+        .unwrap_or_default()
+        .into_iter()
+        .flat_map(|(at, angle)| placed_type(m, &value.type_name, value.view, Placement { at, angle, mirrored: value.mirrored }))
+        .collect()
 }
 
 /// What [`Model::check`] holds group instance `e` (element `id`, `who`) to: its type's, each member once, each slot one of

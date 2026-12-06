@@ -11,7 +11,7 @@ A material's surface and its cut each show a **foreground** over a **background*
 `cut_pattern`, `surface_color`, `cut_color`, `surface_background`, `cut_background`). A background is a `PatternLayer`: a pattern drawn
 in code, or one of the project's fill patterns (`fill`), in its own colour. No colour means the drawing's ink, so a material
 without the new fields draws as it always did. `render::material_surface` and `render::cut_layer` draw them, background first.
-`Material::fills` and `fills_mut` are every fill pattern a material names: use them wherever a fill pattern's name is checked or renamed.
+`materials::fills` and `materials::fills_mut` are every fill pattern a material names: use them wherever a fill pattern's name is checked or renamed.
 The drop-downs show each pattern through `render::pattern_swatch`.
 
 ## Image fills
@@ -23,7 +23,7 @@ moved as a texture is, and the project holds its picture in `Model::images` as a
 pixel by pixel: `render::image_fill` lays a `Prim::Image` over the ring's box on the view, clear outside the ring. A drawing's image
 fills cover at most `render::MAX_IMAGE_FILL` pixels between them; past that, the rest fill in their picture's average colour, with a
 note. Patterns show only at Fine detail and a cut image fill only where a layer is wide enough to hold a pattern; a section box's cap
-fills in the picture's average colour. `Material::pictures` and `pictures_mut` are every picture a material names (its texture and
+fills in the picture's average colour. `materials::pictures` and `materials::pictures_mut` are every picture a material names (its texture and
 its image fills): use them wherever a picture is kept, copied or renamed.
 
 The starter library's Grass, Gravel, Wood, Paving and Water have an image fill on their surfaces and the same picture as their

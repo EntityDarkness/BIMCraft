@@ -7,11 +7,12 @@
 //!
 //! The requests come from outside, so they are hostile: only this machine's address is bound, a connection that does not say the
 //! token in its first line is dropped, a line is read to a limit, only a few connections are held, and a request that
-//! is no request is an error reply. A request runs on the window's own thread, in the frame, as a command from a button does
-//! (`BimApp::answer_agents`), so what the agent makes is the user's to see, to undo and to save; while the user lets agents only
+//! is no request is an error reply. Audited model-only edits calculate on workers; the window publishes validated results.
+//! Other requests run on the window thread. The agent's edits are the user's to see, undo and save; while the user lets agents only
 //! read, the engine runs it read-only (`bridge::Access::Read`). A port dropped is closed: it stops listening and hangs up on its
 //! agents, so it may be opened again.
 
+use std::collections::VecDeque;
 use std::io::{self, BufRead, Read, Write};
 use std::net::{Ipv4Addr, Shutdown, SocketAddr, TcpListener, TcpStream};
 use std::path::PathBuf;
@@ -21,6 +22,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use bimcraft_core::bridge::{self, Access, Entry, Error, MAX_LINE, Request};
+use bimcraft_core::engine::speculative;
 use bimcraft_core::ids::Guid;
 use bimcraft_i18n::msg;
 use egui::{Context, RichText, Ui, vec2};
@@ -38,6 +40,60 @@ const FIRST_LINE: Duration = Duration::from_secs(10);
 const ANSWER: Duration = Duration::from_secs(600);
 /// How many requests a frame answers.
 const PER_FRAME: usize = 16;
+
+/// A small background lane for audited model-only edits. One connection waits for its own
+/// answer (preserving command order); independent connections and the UI don't wait for it.
+const EDIT_WORKERS: usize = 2;
+const EDIT_RETRIES: u8 = 3;
+
+struct PendingEdit {
+    reply: Sender<String>,
+    abandoned: Arc<AtomicBool>,
+    retries: u8,
+}
+
+struct EditFinished {
+    delivery: PendingEdit,
+    ready: Result<speculative::Prepared, String>,
+}
+
+struct EditLane {
+    send: Sender<EditFinished>,
+    finished: Receiver<EditFinished>,
+    waiting: VecDeque<(speculative::Edit, PendingEdit)>,
+    running: usize,
+}
+
+impl Default for EditLane {
+    fn default() -> Self {
+        let (send, finished) = channel();
+        Self { send, finished, waiting: VecDeque::new(), running: 0 }
+    }
+}
+
+fn launch(lane: &mut EditLane, edit: speculative::Edit, delivery: PendingEdit, ctx: &Context) {
+    let send = lane.send.clone();
+    let wake = ctx.clone();
+    let abandoned = Arc::clone(&delivery.abandoned);
+    let fallback = delivery.reply.clone();
+    // A worker never owns an exclusive handle to the live model.
+    let task = move || {
+        let ready = if abandoned.load(Ordering::Acquire) {
+            Err("the agent stopped waiting".into())
+        } else {
+            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| speculative::calculate(edit)))
+                .map_err(|_| "the background edit failed".into())
+        };
+        let _ = send.send(EditFinished { delivery, ready });
+        wake.request_repaint();
+    };
+    match std::thread::Builder::new().name("bimcraft-model-edit".into()).spawn(task) {
+        Ok(_) => lane.running += 1,
+        Err(e) => {
+            let _ = fallback.send(bridge::reply(Err(format!("could not start a model worker: {e}"))));
+        }
+    }
+}
 
 /// File > Settings > Agents: the control port as the user keeps it (in `settings.json`), and whether agents may edit.
 #[derive(Clone, Debug)]
@@ -111,6 +167,7 @@ pub struct Control {
     shared: Arc<Shared>,
     /// Whether a thread listens: a test's detached control has none.
     listening: bool,
+    edits: EditLane,
 }
 
 impl Control {
@@ -165,7 +222,7 @@ impl Control {
                 }
             }
         })?;
-        Ok(Control { entry, asked, wake, file, shared, listening: true })
+        Ok(Control { entry, asked, wake, file, shared, listening: true, edits: EditLane::default() })
     }
 
     /// How many agents are connected: those that have said a request with the token and not hung up.
@@ -181,7 +238,7 @@ impl Control {
         let (tx, asked) = channel();
         let entry = Entry { port: 0, token: String::new() };
         let shared = Arc::new(Shared::default());
-        (Control { entry, asked, wake: Arc::new(OnceLock::new()), file: None, shared, listening: false }, tx)
+        (Control { entry, asked, wake: Arc::new(OnceLock::new()), file: None, shared, listening: false, edits: EditLane::default() }, tx)
     }
 }
 
@@ -448,27 +505,92 @@ impl BimApp {
         Ok(json!({"project": m.name, "selection": selection, "active_view": active_view}))
     }
 
-    /// Once a frame: what agents asked of the project since the last one is done, each as a command from a button is, and
-    /// answered. While a file is being read or an update installed the project is about to be replaced: they wait.
+    /// Publish finished candidates and answer fresh requests without waiting for background edits.
+    /// Import/installation can replace a document, so nothing is published while it is underway.
     pub(crate) fn answer_agents(&mut self, ctx: &Context) {
         let Some(control) = &self.control else { return };
         let _ = control.wake.set(ctx.clone());
         if self.importing() || self.installing() {
             return;
         }
-        let asked: Vec<Asked> = std::iter::from_fn(|| control.asked.try_recv().ok()).take(PER_FRAME).collect();
-        let more = asked.len() == PER_FRAME;
-        for Asked { request, reply, abandoned } in asked {
-            if abandoned.load(Ordering::SeqCst) {
+
+        // Move only the ready messages out of Control before touching the rest of the app.
+        let Some(control) = &mut self.control else { return };
+        let finished: Vec<_> = control.edits.finished.try_iter().collect();
+        control.edits.running -= finished.len();
+        for EditFinished { mut delivery, ready } in finished {
+            if delivery.abandoned.load(Ordering::Acquire) {
                 continue;
             }
+            self.made_in();
+            let result = if !self.agents.edit || self.cowork.is_some() {
+                Err("editing access or collaboration mode changed before the background edit could finish".into())
+            } else {
+                match ready.map(|job| speculative::publish(&mut self.session, job)) {
+                    Ok(speculative::Commit::Done(result)) => result,
+                    Ok(speculative::Commit::Retry(edit)) if delivery.retries < EDIT_RETRIES => {
+                        delivery.retries += 1;
+                        if let Some(control) = &mut self.control {
+                            launch(&mut control.edits, edit, delivery, ctx);
+                        }
+                        continue;
+                    }
+                    Ok(speculative::Commit::Retry(_)) => Err("the model kept changing; retry the edit".into()),
+                    Err(error) => Err(error),
+                }
+            };
+            let _ = delivery.reply.send(bridge::reply(result));
+            ctx.request_repaint();
+        }
+
+        let Some(control) = &mut self.control else { return };
+        let lane = &mut control.edits;
+        while lane.running < EDIT_WORKERS {
+            let Some((edit, delivery)) = lane.waiting.pop_front() else { break };
+            if delivery.abandoned.load(Ordering::Acquire) {
+                continue;
+            }
+            if !self.agents.edit || self.cowork.is_some() {
+                let _ = delivery
+                    .reply
+                    .send(bridge::reply(Err("editing access or collaboration mode changed before the background edit could start".into())));
+                continue;
+            }
+            launch(lane, edit, delivery, ctx);
+        }
+        let asked: Vec<_> = control.asked.try_iter().take(PER_FRAME).collect();
+        let more = asked.len() == PER_FRAME;
+        for asked in asked {
+            if asked.abandoned.load(Ordering::Acquire) {
+                continue;
+            }
+            let access = if self.agents.edit { Access::Edit } else { Access::Read };
+            if access == Access::Edit && self.cowork.is_none() && matches!(asked.request, Request::Execute { read_only: false, .. }) {
+                self.made_in();
+                if let Some(edit) = bridge::background_edit(&self.session, &asked.request, access) {
+                    let Some(control) = &mut self.control else { return };
+                    let lane = &mut control.edits;
+                    let delivery = PendingEdit { reply: asked.reply, abandoned: asked.abandoned, retries: 0 };
+                    if lane.running < EDIT_WORKERS {
+                        launch(lane, edit, delivery, ctx);
+                    } else {
+                        // Each network connection has at most one outstanding request. Keep
+                        // this separately bounded for internal/test callers as well.
+                        if lane.waiting.len() < MAX_CONNECTIONS {
+                            lane.waiting.push_back((edit, delivery));
+                        } else {
+                            let _ = delivery.reply.send(bridge::reply(Err("the model edit queue is busy; retry the edit".into())));
+                        }
+                    }
+                    continue;
+                }
+            }
+            let Asked { request, reply, .. } = asked;
             let result = if matches!(request, Request::Context) {
                 self.desktop_context()
             } else {
                 self.made_in();
-                let access = if self.agents.edit { Access::Edit } else { Access::Read };
                 let result = bridge::run(&mut self.session, &request, access);
-                // The core renames and drops the option with its set.
                 self.active_option = self.session.option.clone();
                 result
             };

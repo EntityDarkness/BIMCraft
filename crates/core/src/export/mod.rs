@@ -621,7 +621,7 @@ impl naming::Tokens for ModelTokens<'_> {
                 return match field {
                     Some((key, _)) => {
                         let info = m.project_info();
-                        let text = info.and_then(|(_, i)| i.get(key)).unwrap_or_default();
+                        let text = info.and_then(|(_, i)| crate::project_info::field(i, key)).unwrap_or_default();
                         // An address has lines; a file name has one.
                         Some(text.lines().map(str::trim).filter(|l| !l.is_empty()).collect::<Vec<_>>().join(", "))
                     }

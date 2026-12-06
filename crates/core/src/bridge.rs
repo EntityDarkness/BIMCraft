@@ -155,6 +155,17 @@ fn refuse(command: &str) -> Result<(), String> {
     }
 }
 
+/// Captures a background edit only for a request this connection may execute.
+/// A request that is not eligible keeps the normal bridge path and its refusals.
+pub fn background_edit(session: &Session, request: &Request, access: Access) -> Option<crate::engine::speculative::Edit> {
+    if access != Access::Edit {
+        return None;
+    }
+    let Request::Execute { command, params, read_only: false } = request else { return None };
+    refuse(command).ok()?;
+    crate::engine::speculative::start(session, command, params)
+}
+
 /// Runs a request on `session`, as `access` lets the window's agents: read-only ([`Session::reading`]) when the window lets
 /// them only read or the request asks to. A script is read through before it runs, so a line that would replace the project
 /// stops it before any line has.

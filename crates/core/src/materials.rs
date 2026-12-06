@@ -102,35 +102,31 @@ pub(crate) fn tidy(m: &mut Model) {
     m.materials = materials;
 }
 
-impl PatternLayer {
-    /// Whether it shows anything.
-    pub fn shows(&self) -> bool {
-        self.fill.is_some() || self.pattern != crate::model::Pattern::None
-    }
+/// Whether it shows anything.
+pub fn layer_shows(value: &PatternLayer) -> bool {
+    value.fill.is_some() || value.pattern != crate::model::Pattern::None
 }
 
-impl Material {
-    /// The project's fill patterns it shows, by name.
-    pub fn fills(&self) -> impl Iterator<Item = &String> {
-        let back = [&self.cut_background, &self.surface_background].into_iter().flatten().filter_map(|l| l.fill.as_ref());
-        [&self.cut_pattern, &self.surface_pattern].into_iter().flatten().chain(back)
-    }
+/// The project's fill patterns it shows, by name.
+pub fn fills(value: &Material) -> impl Iterator<Item = &String> {
+    let back = [&value.cut_background, &value.surface_background].into_iter().flatten().filter_map(|l| l.fill.as_ref());
+    [&value.cut_pattern, &value.surface_pattern].into_iter().flatten().chain(back)
+}
 
-    /// Its texture and its image fills, those of pictures: what names the project's pictures.
-    pub fn pictures(&self) -> impl Iterator<Item = &Texture> {
-        [&self.texture, &self.cut_image, &self.surface_image].into_iter().flatten().filter(|t| t.kind == Kind::Image)
-    }
+/// Its texture and its image fills, those of pictures: what names the project's pictures.
+pub fn pictures(value: &Material) -> impl Iterator<Item = &Texture> {
+    [&value.texture, &value.cut_image, &value.surface_image].into_iter().flatten().filter(|t| t.kind == Kind::Image)
+}
 
-    /// The same, to change.
-    pub fn pictures_mut(&mut self) -> impl Iterator<Item = &mut Texture> {
-        [&mut self.texture, &mut self.cut_image, &mut self.surface_image].into_iter().flatten().filter(|t| t.kind == Kind::Image)
-    }
+/// The same, to change.
+pub fn pictures_mut(value: &mut Material) -> impl Iterator<Item = &mut Texture> {
+    [&mut value.texture, &mut value.cut_image, &mut value.surface_image].into_iter().flatten().filter(|t| t.kind == Kind::Image)
+}
 
-    /// The project's fill patterns it shows, by name, to change.
-    pub fn fills_mut(&mut self) -> impl Iterator<Item = &mut String> {
-        let back = [&mut self.cut_background, &mut self.surface_background].into_iter().flatten().filter_map(|l| l.fill.as_mut());
-        [&mut self.cut_pattern, &mut self.surface_pattern].into_iter().flatten().chain(back)
-    }
+/// The project's fill patterns it shows, by name, to change.
+pub fn fills_mut(value: &mut Material) -> impl Iterator<Item = &mut String> {
+    let back = [&mut value.cut_background, &mut value.surface_background].into_iter().flatten().filter_map(|l| l.fill.as_mut());
+    [&mut value.cut_pattern, &mut value.surface_pattern].into_iter().flatten().chain(back)
 }
 
 /// How the cube is first seen: turned and tilted, radians, so that three faces show.

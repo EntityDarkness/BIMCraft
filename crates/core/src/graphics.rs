@@ -1245,7 +1245,7 @@ impl Look {
         use crate::family::visibility::Seen;
         let seen = match m.elements.get(m.plan_source(view)) {
             Some(Element::Level(_) | Element::PlanView(_)) => Seen::Plan,
-            Some(Element::Section(v) | Element::Elevation(v)) => Seen::Along(v.looking()),
+            Some(Element::Section(v) | Element::Elevation(v)) => Seen::Along(crate::element_views::section_looking(&v)),
             _ => Seen::ThreeD,
         };
         let forms = crate::family::visibility::FormView { seen, ..look.forms };

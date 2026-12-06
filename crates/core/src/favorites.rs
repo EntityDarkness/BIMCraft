@@ -158,7 +158,7 @@ impl MaterialEntry {
     /// Material `name` of `m`'s library, with the picture its texture is made of.
     pub fn of(m: &Model, name: &str) -> Option<MaterialEntry> {
         let material = m.materials.get(name)?.clone();
-        let images = material.pictures().filter_map(|t| Some((t.image.clone(), m.images.get(&t.image)?.clone()))).collect();
+        let images = crate::materials::pictures(&material).filter_map(|t| Some((t.image.clone(), m.images.get(&t.image)?.clone()))).collect();
         Some(MaterialEntry { material, images })
     }
 

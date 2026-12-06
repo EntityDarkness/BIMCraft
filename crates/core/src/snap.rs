@@ -353,7 +353,7 @@ impl<'a> Scene<'a> {
                 Element::DetailGroup(g) if m.annotation_in(e, view) => s.points.push((g.at, Kind::Anchor, of)),
                 Element::RepeatingDetail(r) if m.annotation_in(e, view) => {
                     s.points.extend([(r.start, Kind::Anchor, of), (r.end, Kind::Anchor, of)]);
-                    if let Some(places) = r.places() {
+                    if let Some(places) = crate::groups::repeat_places(&r) {
                         s.points.extend(places.into_iter().map(|(at, _)| (at, Kind::Anchor, of)).filter(|(at, _, _)| near(&[*at])));
                     }
                 }
@@ -515,7 +515,7 @@ impl<'a> Scene<'a> {
 fn section_stair(s: &mut Scene, m: &Model, v: &crate::model::Section, st: &crate::model::Stair, p: P2, window: f64, of: Option<Id>) {
     let Some(parts) = crate::stairs::parts(m, st) else { return };
     let u = (v.end - v.start).unit();
-    let look = v.looking();
+    let look = crate::element_views::section_looking(&v);
     let seen = |q: P2| {
         let depth = (q - v.start).dot(look);
         depth >= -TOL && depth <= v.depth.map_or(f64::INFINITY, |d| d + TOL)
@@ -608,7 +608,7 @@ const MAX_PDF_EDGES: usize = 4_000;
 fn pdf_scene(s: &mut Scene, m: &Model, im: &crate::model::PlacedImage, p: P2, window: f64, id: Id) {
     use crate::pdf_in::Item;
     let of = Some(id);
-    let (Some(doc), Some(h)) = (m.pdfs.get(&im.picture), im.height(m)) else { return };
+    let (Some(doc), Some(h)) = (m.pdfs.get(&im.picture), crate::element_views::image_height(&im, m)) else { return };
     let page = doc.drawing();
     let [pw, ph] = page.size;
     if !(pw > 0.0 && ph > 0.0 && im.width > 0.0 && h > 0.0) {

@@ -88,7 +88,7 @@ fn a_cad_drawing_and_an_image_grow_about_the_point_and_a_dimension_reads_the_new
     assert!(near(ci.scale, 0.5) && ci.at == crate::geom::P2(0.0, 0.0), "{ci:?}");
     let Some(Element::Image(im)) = s.model.elements.get(image) else { panic!("no image") };
     assert!(near(im.width, 2000.0) && im.at == crate::geom::P2(1000.0, 0.0), "{im:?}");
-    assert_eq!(im.height(&s.model), Some(1000.0), "as tall as its pixels say");
+    assert_eq!(crate::element_views::image_height(im, &s.model), Some(1000.0), "as tall as its pixels say");
     // The dimension measures the line half as long, its own line halfway to the point.
     let d = element_json(&s.model, dim);
     assert_eq!(d["values"], json!([500.0]), "{d}");

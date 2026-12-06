@@ -80,6 +80,8 @@ pub mod electrical;
 #[cfg(test)]
 mod electrical_tests;
 pub mod elevation;
+pub mod element_geometry;
+pub mod element_views;
 pub mod engine;
 pub mod entrance;
 pub mod export;

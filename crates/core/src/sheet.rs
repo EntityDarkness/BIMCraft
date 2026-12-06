@@ -10,7 +10,7 @@ use bimcraft_i18n::msg;
 use crate::geom::P2;
 use crate::graphics::{self, Look};
 use crate::language::Language;
-use crate::model::{Element, Guid, Id, Key, Model, Schedule, Sheet, Viewport, paper};
+use crate::model::{Element, Guid, Id, Key, Model, Schedule, Viewport, paper};
 use crate::pen::Pen;
 use crate::render::{self, Drawing, PAPER, Part, Prim, Rgb, View};
 use crate::{font, schedule, view3d};
@@ -200,7 +200,7 @@ fn room(m: &Model, sheet: impl Key) -> Room {
     // The title block in the border's bottom right corner: the project's the sheet names, else the built-in one.
     let right = paper.0 - margins.right;
     let title = match own {
-        _ if sh.is_some_and(Sheet::has_no_title_block) => None,
+        _ if sh.is_some_and(crate::element_views::sheet_has_no_title_block) => None,
         Some(t) => Some([right - t.width, margins.bottom, right, margins.bottom + t.height]),
         None => Some([
             right - margins.title_width.min(paper.0 - margins.left - margins.right),
@@ -378,7 +378,7 @@ fn draw_folding_marks(d: &mut Drawing, paper: P2, size: &str, margins: crate::st
 /// names a title block of the project's has that one there instead, its fields filled in; one with none
 /// ([`crate::titleblock::NONE`]) has nothing of it, border and folding marks included, for one drawn on the sheet itself.
 fn title_block(d: &mut Drawing, m: &Model, id: impl Key, paper: P2, views: &[&Viewport]) {
-    let Some(sheet) = m.sheet(id).filter(|sh| !sh.has_no_title_block()) else { return };
+    let Some(sheet) = m.sheet(id).filter(|sh| !crate::element_views::sheet_has_no_title_block(&sh)) else { return };
     let (project, std) = (&m.name, m.standard());
     let margins = std.sheet_margins(&sheet.size);
     let rect = |a: P2, b: P2| vec![a, P2(b.0, a.1), b, P2(a.0, b.1)];
@@ -732,7 +732,7 @@ pub(crate) fn draw_traced(m: &Model, id: impl Key) -> Option<(Drawing, Vec<(usiz
             && r.view == guid
         {
             d.own(Some(nid));
-            render::detail_members(&mut d, m, &r.members(m));
+            render::detail_members(&mut d, m, &crate::groups::repeat_members(r, m));
         }
         if let Element::Text(n) = e
             && n.view == guid

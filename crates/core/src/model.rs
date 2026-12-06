@@ -291,23 +291,6 @@ fn is_computation_height(x: &f64) -> bool {
     *x == CUT_HEIGHT
 }
 
-impl Level {
-    pub fn new(name: impl Into<String>, elevation: f64) -> Level {
-        Level {
-            name: name.into(),
-            elevation,
-            view_range: ViewRange::default(),
-            crop: None,
-            extent: None,
-            graphics: Graphics::default(),
-            section_box: false,
-            computation_height: CUT_HEIGHT,
-            elevation_base: Default::default(),
-            underlay: None,
-        }
-    }
-}
-
 pub use crate::view_range::{PlanRange, ViewRange};
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -877,22 +860,6 @@ impl Shape {
     }
 }
 
-impl Floor {
-    /// What of its shape lies within `reach` of `q`, as Modify Sub Elements picks it: the nearest of its shape's points and
-    /// its outline's and openings' corners; else both ends of the nearest edge, a split line's, the outline's or an
-    /// opening's; else nothing.
-    pub fn shape_pick(&self, q: P2, reach: f64) -> Vec<P2> {
-        let rings = || std::iter::once(&self.boundary).chain(&self.openings);
-        let corners = self.shape.points.iter().map(|p| p.at).chain(rings().flatten().copied());
-        if let Some(c) = corners.filter(|c| c.dist(q) <= reach).min_by(|a, b| a.dist(q).total_cmp(&b.dist(q))) {
-            return vec![c];
-        }
-        let edges = self.shape.lines.iter().map(|l| (l.a, l.b)).chain(rings().flat_map(|r| geom::ring_edges(r)));
-        let off = |(a, b): &(P2, P2)| geom::dist_to_segment(q, *a, *b);
-        edges.filter(|e| off(e) <= reach).min_by(|x, y| off(x).total_cmp(&off(y))).map_or_else(Vec::new, |(a, b)| vec![a, b])
-    }
-}
-
 /// A point on a floor's top, `z` mm above (negative, below) where the top would be without its shape. A part, with an id
 /// and a GUID of its own.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -1033,37 +1000,6 @@ pub struct Mass {
     pub params: BTreeMap<String, serde_json::Value>,
 }
 
-impl Mass {
-    /// Whether its top outline is not its footprint: it is lofted between the two.
-    pub fn lofted(&self) -> bool {
-        self.top.as_ref().is_some_and(|t| *t != self.boundary)
-    }
-
-    /// Its top outline, counter-clockwise like [`Mass::footprint`] and point for point with it: the footprint itself when it
-    /// stands straight up.
-    pub fn top_ring(&self) -> Vec<P2> {
-        let mut ring = self.top.as_ref().filter(|t| t.len() == self.boundary.len()).unwrap_or(&self.boundary).clone();
-        if geom::area(&self.boundary) < 0.0 {
-            ring.reverse();
-        }
-        ring
-    }
-
-    /// Where its top face is: a level, and how far over it.
-    pub fn top_face(&self) -> (Guid, f64) {
-        self.top_level.map_or((self.level, self.base_offset + self.height), |t| (t, 0.0))
-    }
-
-    /// Its footprint, counter-clockwise whichever way round `boundary` was given.
-    pub fn footprint(&self) -> Vec<P2> {
-        let mut ring = self.boundary.clone();
-        if geom::area(&ring) < 0.0 {
-            ring.reverse();
-        }
-        ring
-    }
-}
-
 /// A door or window in a host wall, centred `offset` mm along it from the wall's start. Of a `family`
 /// (a door's or a window's own, its `type` one of that family's) or, with none, of one of the project's
 /// door or window types.
@@ -1188,44 +1124,6 @@ pub const ROOM_TYPE: &str = "Standard";
 
 fn room_type() -> String {
     ROOM_TYPE.into()
-}
-
-impl Room {
-    /// A room at `point` on `level`, its height Revit's unless it says (up to [`ROOM_LIMIT_OFFSET`] over its level), not
-    /// frozen.
-    pub fn new(level: Guid, point: P2, name: impl Into<String>, number: impl Into<String>) -> Room {
-        Room {
-            type_name: ROOM_TYPE.into(),
-            level,
-            point,
-            name: name.into(),
-            number: number.into(),
-            colour: None,
-            params: BTreeMap::new(),
-            base_offset: 0.0,
-            top_level: None,
-            limit_offset: ROOM_LIMIT_OFFSET,
-            frozen: false,
-            kept: None,
-            floor: Finish::None,
-            ceiling: Finish::None,
-        }
-    }
-
-    /// Its floor or its ceiling.
-    pub fn finish(&self, part: Part) -> Finish {
-        match part {
-            Part::Floor => self.floor,
-            Part::Ceiling => self.ceiling,
-        }
-    }
-
-    pub fn finish_mut(&mut self, part: Part) -> &mut Finish {
-        match part {
-            Part::Floor => &mut self.floor,
-            Part::Ceiling => &mut self.ceiling,
-        }
-    }
 }
 
 /// A frozen room's boundary, measured both ways the project may measure rooms (`room_area`).
@@ -1533,22 +1431,6 @@ impl SegmentText {
     }
 }
 
-impl Dimension {
-    /// Segment `i`'s text `field` (prefix, suffix, above, below or replace): its own, else the dimension's.
-    pub fn text(&self, i: usize, field: &str) -> &str {
-        let own =
-            self.texts.iter().find(|t| t.segment == i).and_then(|t| t.fields().into_iter().find(|(n, _)| *n == field)).map(|(_, t)| t);
-        let whole = match field {
-            "prefix" => &self.prefix,
-            "suffix" => &self.suffix,
-            "above" => &self.above,
-            "below" => &self.below,
-            _ => &self.replace,
-        };
-        own.filter(|t| !t.is_empty()).unwrap_or(whole)
-    }
-}
-
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum DimKind {
@@ -1732,33 +1614,6 @@ pub struct PlacedImage {
 /// The widest an image placed may be, mm: 10 km.
 pub const MAX_IMAGE_WIDTH: f64 = 1e7;
 
-impl PlacedImage {
-    /// Its PDF page's size on paper, mm, when it is one the project holds as a drawing.
-    pub fn paper(&self, m: &Model) -> Option<[f64; 2]> {
-        let d = m.pdfs.get(&self.picture)?.drawing();
-        Some([d.size[0] * 25.4 / 72.0, d.size[1] * 25.4 / 72.0])
-    }
-
-    /// How tall it stands, mm: its width over its paper's aspect when it's a PDF's page (exact, so a drawing to scale lies
-    /// true), else its picture's; none where the project doesn't hold its picture.
-    pub fn height(&self, m: &Model) -> Option<f64> {
-        let (w, h) = m.images.get(&self.picture)?.size();
-        if let Some([pw, ph]) = m.pdfs.get(&self.picture).map(|d| d.drawing().size)
-            && pw > 0.0
-            && ph > 0.0
-        {
-            return Some(self.width * ph / pw);
-        }
-        (w > 0).then(|| self.width * h as f64 / w as f64)
-    }
-
-    /// Its corners, lower left and upper right, in plan.
-    pub fn bounds(&self, m: &Model) -> Option<[P2; 2]> {
-        let h = self.height(m)?;
-        Some([P2(self.at.0 - self.width / 2.0, self.at.1 - h / 2.0), P2(self.at.0 + self.width / 2.0, self.at.1 + h / 2.0)])
-    }
-}
-
 /// Where a placed drawing's point `p`, in its own units, is in plan, mm.
 pub fn cad_place(ci: &CadImport) -> impl Fn(P2) -> P2 + use<> {
     let (sin, cos) = ci.angle.to_radians().sin_cos();
@@ -1810,24 +1665,6 @@ pub struct Spot {
     /// Where its leader ends: else up and to the right of the point, 8 mm on paper.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub end: Option<P2>,
-}
-
-impl Spot {
-    /// A spot elevation in `view` at `at`, as a command makes one before it says more.
-    pub fn new(view: Guid, at: P2) -> Spot {
-        Spot {
-            view,
-            at,
-            host: None,
-            slope: false,
-            coordinate: false,
-            origin: Default::default(),
-            type_name: None,
-            leader: true,
-            shoulder: true,
-            end: None,
-        }
-    }
 }
 
 /// Another project shown in this one, a reference that can't be edited: Revit's linked model. The file stays where it is;
@@ -1892,13 +1729,6 @@ pub struct Schedule {
     pub grouped: bool,
 }
 
-impl Schedule {
-    /// The category it's of, as elements name theirs: `room`.
-    pub fn category(&self) -> String {
-        crate::commands::category(&self.of)
-    }
-}
-
 /// A plan view of a level besides the level's own, as Revit's Duplicate View makes one: it looks at the same model through
 /// its own view range, crop and graphics, and holds annotation of its own (a dimension, a tag, a note or a spot elevation says
 /// which view it is in). A dependent view, `parent` set, follows its parent's view range and graphics (and so its scale and
@@ -1953,29 +1783,6 @@ pub struct DetailView {
     pub graphics: Graphics,
 }
 
-impl DetailView {
-    /// The middle of its region, in the parent's coordinates.
-    pub fn middle(&self) -> P2 {
-        (self.region[0] + self.region[1]) * 0.5
-    }
-
-    /// What its mark says: its name, without the number the name starts with (`D-01 Corner` reads `Corner`; renamed, the new
-    /// name reads as it is). A view named only by its number keeps it.
-    pub fn label(&self) -> &str {
-        let name = self.name.trim();
-        let number = self.number.trim();
-        if !number.is_empty()
-            && let Some(rest) = name.strip_prefix(number)
-        {
-            let rest = rest.trim_start();
-            if !rest.is_empty() {
-                return rest;
-            }
-        }
-        name
-    }
-}
-
 /// A 3D view, seen from `azimuth` degrees round from east (counter-clockwise) and `elevation`
 /// degrees up.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -2026,28 +1833,6 @@ pub struct Perspective {
     pub on: bool,
 }
 
-impl View3D {
-    /// The lens it is seen through while it's in perspective; none while it's parallel.
-    pub fn lens(&self) -> Option<f64> {
-        self.perspective.filter(|p| p.on).map(|p| p.lens)
-    }
-
-    /// The default 3D view, `{3D}`, as it is before anything changes it.
-    pub fn default_view() -> View3D {
-        View3D {
-            name: "{3D}".into(),
-            azimuth: crate::view3d::AZIMUTH,
-            elevation: crate::view3d::ELEVATION,
-            graphics: Graphics::default(),
-            section_box: None,
-            perspective: None,
-            camera: None,
-            display: Default::default(),
-            work_plane: None,
-        }
-    }
-}
-
 /// A 3D view's section box: six planes square to the axes, from `min` to `max` (mm), keeping what lies between them while it
 /// is `on`.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -2077,20 +1862,9 @@ pub struct Tag {
     #[serde(default)]
     pub leader: bool,
     /// The field of its host it shows, by the name a schedule of its category gives it (`Type`, `Height`, a project parameter's);
-    /// none for the category's usual one (`Tag::usual`).
+    /// none for the category's usual one (`crate::element_views::usual_tag_field`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub label: Option<String>,
-}
-
-impl Tag {
-    /// The field a tag of category `cat` shows unless it names one: a door's, window's or bar's mark, a room's name, else the type.
-    pub fn usual(cat: &str) -> &'static str {
-        match cat {
-            "door" | "window" | "rebar" => msg!("Mark"),
-            "room" => msg!("Name"),
-            _ => msg!("Type"),
-        }
-    }
 }
 
 /// A column standing on `level` at `at`, its width along `angle` degrees (counter-clockwise from
@@ -2417,28 +2191,8 @@ impl StairLine {
     }
 }
 
-impl Stair {
-    /// The middle of its first riser: `start` is on its location line, and the stair `offset` to the left of where
-    /// the line puts it, looking up (to the right when negative).
-    pub fn foot(&self) -> P2 {
-        let half = match self.line {
-            StairLine::Left => -self.width / 2.0,
-            StairLine::Centre => 0.0,
-            StairLine::Right => self.width / 2.0,
-        };
-        self.start + heading(self.angle).perp() * (half + self.offset)
-    }
-}
-
 fn no_winders(n: &u32) -> bool {
     *n == 0
-}
-
-impl Landing {
-    /// The risers its winders climb past the first of them, which is where a landing would be.
-    pub fn wound(&self) -> u32 {
-        self.winders.saturating_sub(1)
-    }
 }
 
 /// A ramp from `level` up to `top_level` (or `height` mm), from the middle of its foot at `start`
@@ -2630,34 +2384,6 @@ impl Element {
     }
 }
 
-impl Roof {
-    /// Why it can't take a shape: only a flat roof by footprint, joining none, has its top folded by points and split
-    /// lines. None when it can.
-    pub fn unshapeable(&self) -> Option<&'static str> {
-        if self.extrusion.is_some() {
-            Some("an extruded roof takes its shape from its profile: only a flat roof by footprint takes points and split lines")
-        } else if self.slope != 0.0 {
-            Some(
-                "a pitched roof's slopes come from its `slope`: only a flat roof takes points and split lines: `modify` its `slope` to 0, or `reset_shape`",
-            )
-        } else if self.join.is_some() {
-            Some("a roof joining another ends at that one's top: only a flat roof joining none takes points and split lines")
-        } else {
-            None
-        }
-    }
-
-    /// Its footprint's edges as `gables` numbers them: its boundary's, then each courtyard's.
-    pub fn edges(&self) -> impl Iterator<Item = (P2, P2)> + '_ {
-        geom::ring_edges(&self.boundary).chain(self.courtyards.iter().flat_map(|c| geom::ring_edges(c)))
-    }
-
-    /// The slope of each edge of its footprint, degrees, as `edges` numbers them: its own in `slopes`, else the roof's.
-    pub fn edge_slopes(&self) -> Vec<f64> {
-        (0..self.edges().count()).map(|i| self.slopes.get(i).copied().filter(|s| *s > 0.0).unwrap_or(self.slope)).collect()
-    }
-}
-
 /// An extrusion roof's shape: its underside's profile in the upright plane through `line`, points
 /// `[along, up]` mm along it from its start and up from the roof's base, swept square to it from
 /// `from` to `to` mm to its left.
@@ -2713,13 +2439,6 @@ pub struct Section {
     pub underlay: Option<crate::underlay::Underlay>,
 }
 
-impl Section {
-    /// The way it looks: square to its line, to the left.
-    pub fn looking(&self) -> P2 {
-        (self.end - self.start).unit().perp()
-    }
-}
-
 /// The side of the building an elevation shows: North shows the north side, looking south.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Facing {
@@ -2771,13 +2490,6 @@ pub struct Sheet {
     /// Its values of its title block's sheet fields (and of an automatic field it gives one to), by uppercase key.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub fields: BTreeMap<String, String>,
-}
-
-impl Sheet {
-    /// Whether it's drawn with no title block at all ([`crate::titleblock::NONE`]): no border, title box or folding marks.
-    pub fn has_no_title_block(&self) -> bool {
-        self.title_block == crate::titleblock::NONE
-    }
 }
 
 /// Minimum custom paper side in mm. `Model::check` also asks a sheet's paper to hold its standard's title block inside its
@@ -5067,8 +4779,8 @@ impl Model {
         m.types.ramp = ramp_types();
         crate::curtain::starter_types(&mut m);
         let level = language.word("Level");
-        m.insert(Element::Level(Level::new(format!("{level} 1"), 0.0)));
-        m.insert(Element::Level(Level::new(format!("{level} 2"), 3000.0)));
+        m.insert(Element::Level(crate::element_views::new_level(format!("{level} 1"), 0.0)));
+        m.insert(Element::Level(crate::element_views::new_level(format!("{level} 2"), 3000.0)));
         m.sync_library();
         m
     }
@@ -5656,7 +5368,7 @@ impl Model {
             let (view, n) = match e {
                 Element::DetailGroup(g) if g.members.is_empty() => (g.view, size(&g.type_name)),
                 Element::DetailGroup(g) => (g.view, g.members.len()),
-                Element::RepeatingDetail(r) => (r.view, size(&r.type_name).saturating_mul(r.count())),
+                Element::RepeatingDetail(r) => (r.view, size(&r.type_name).saturating_mul(crate::groups::repeat_count(r))),
                 _ => continue,
             };
             placing(&format!("{} {id}", e.category()), &mut tally, view, n)?;
@@ -5924,7 +5636,7 @@ impl Model {
                 });
             }
             for (field, v) in defaults {
-                if self.project_info().and_then(|(_, i)| i.get(field)).unwrap_or("").is_empty() {
+                if self.project_info().and_then(|(_, i)| crate::project_info::field(i, field)).unwrap_or("").is_empty() {
                     self.set_info(field, v);
                 }
             }
@@ -7067,12 +6779,12 @@ impl Model {
     /// The outline of mass `ms` at height `z`: its footprint, or when it's lofted each corner that far along its straight way
     /// to its twin in the top outline.
     pub fn mass_outline(&self, ms: &Mass, z: f64) -> Vec<P2> {
-        if !ms.lofted() {
-            return ms.footprint();
+        if !crate::massing::lofted(ms) {
+            return crate::massing::footprint(ms);
         }
         let (bottom, top) = self.span(ms.level, ms.base_offset, ms.top_level, ms.height);
         let t = if top > bottom { ((z - bottom) / (top - bottom)).clamp(0.0, 1.0) } else { 0.0 };
-        crate::massing::ring_at(&ms.footprint(), &ms.top_ring(), t)
+        crate::massing::ring_at(&crate::massing::footprint(ms), &crate::massing::top_ring(ms), t)
     }
 
     /// The volume of mass `ms` between heights `from` and `to`, mm³. Its cross section's area is a quadratic of the height, so
@@ -7142,7 +6854,7 @@ impl Model {
             let length = if sp.sweep > 0.0 { sp.radius.abs() * sp.sweep.to_radians() } else { treads * st.tread };
             return (n, each, length);
         }
-        let wound = st.landings.iter().fold(0u32, |a, l| a.saturating_add(l.wound()).saturating_add(l.balance.saturating_mul(2)));
+        let wound = st.landings.iter().fold(0u32, |a, l| a.saturating_add(crate::stairs::landing_wound(l)).saturating_add(l.balance.saturating_mul(2)));
         (n, each, f64::from(n.saturating_sub(runs).saturating_sub(wound)) * st.tread)
     }
 
@@ -7216,7 +6928,7 @@ impl Model {
     pub fn shapeable(&self, id: impl Key) -> Result<Floor, String> {
         match self.elements.get(id) {
             Some(Element::Floor(f)) => Ok(f.clone()),
-            Some(Element::Roof(r)) => match r.unshapeable() {
+            Some(Element::Roof(r)) => match crate::element_geometry::roof_unshapeable(r) {
                 Some(why) => Err(why.into()),
                 None => Ok(self.roof_as_floor(r)),
             },
@@ -7263,7 +6975,7 @@ impl Model {
                 // Its outline counter-clockwise and its courtyards clockwise, the roof to the left of
                 // every edge; its edges left upright, counted the other way round on a ring turned round.
                 let up = self.roof_uprights(r)?;
-                let own = r.edge_slopes();
+                let own = crate::element_geometry::roof_edge_slopes(r);
                 // Each edge's number as the footprint gives it, and how steeply it rises: tan of its slope.
                 let (mut rings, mut numbers) = (Vec::new(), Vec::new());
                 for (k, given) in std::iter::once(&r.boundary).chain(&r.courtyards).enumerate() {
@@ -7354,7 +7066,7 @@ impl Model {
     /// Which edges of a roof's footprint stand upright, gable ends, numbered as `gables` numbers
     /// them: those in `gables`, and with `gable`, a rectangle's two short ends.
     pub fn roof_uprights(&self, r: &Roof) -> Result<Vec<bool>, String> {
-        let n = r.edges().count();
+        let n = crate::element_geometry::roof_edges(r).count();
         let mut up = vec![false; n];
         for &g in &r.gables {
             *up.get_mut(g).ok_or_else(|| format!("gable edge {g} isn't one of its {n} edges (0 to {})", n.saturating_sub(1)))? = true;
@@ -7399,7 +7111,7 @@ impl Model {
                 }
                 _ => None,
             })
-            .flat_map(|(id, r)| r.edges().enumerate().map(move |(i, (a, b))| (geom::dist_to_segment(p, a, b), id, i)))
+            .flat_map(|(id, r)| crate::element_geometry::roof_edges(r).enumerate().map(move |(i, (a, b))| (geom::dist_to_segment(p, a, b), id, i)))
             .filter(|(d, ..)| *d <= within)
             .min_by(|a, b| a.0.total_cmp(&b.0))
             .map(|(_, id, i)| (id, i))
@@ -7538,7 +7250,7 @@ impl Model {
     /// over it follow its top, those under it stay level, as a shaped floor's do (`floor_under`). None otherwise: its
     /// underside follows its top.
     pub fn roof_under(&self, r: &Roof) -> Option<(walls::Plane, Variable)> {
-        if r.shape.is_empty() || r.unshapeable().is_some() {
+        if r.shape.is_empty() || crate::element_geometry::roof_unshapeable(r).is_some() {
             return None;
         }
         let v = Variable::of(self.type_layers("roof", &r.type_name))?;
@@ -7558,7 +7270,7 @@ impl Model {
     /// A shaped flat roof's slab as one closed solid, as a shaped floor's (`shape_solid`): its top's planes, its underside
     /// its thickness under them or level under a variable layer, and plumb sides. None unshaped.
     pub fn roof_solid(&self, r: &Roof) -> Option<Polyhedron> {
-        if r.shape.is_empty() || r.unshapeable().is_some() {
+        if r.shape.is_empty() || crate::element_geometry::roof_unshapeable(r).is_some() {
             return None;
         }
         let f = self.roof_as_floor(r);
@@ -8276,7 +7988,7 @@ impl Model {
 
     /// [`Model::tag_text`], a room's boundary found among `rooms`.
     pub fn tag_text_with(&self, t: &Tag, rooms: &crate::rooms::Rooms) -> String {
-        let field = t.label.clone().or_else(|| self.elements.get(t.host).map(|e| Tag::usual(e.category()).to_string()));
+        let field = t.label.clone().or_else(|| self.elements.get(t.host).map(|e| crate::element_views::usual_tag_field(e.category()).to_string()));
         field
             .and_then(|f| crate::schedule::field_text_with(self, t.host, &f, rooms))
             .filter(|s| !s.trim().is_empty())
@@ -8832,17 +8544,17 @@ impl Model {
         shown
             .into_iter()
             .enumerate()
-            .map(|(i, v)| match d.text(i, "replace") {
+            .map(|(i, v)| match crate::element_views::dimension_text(d, i, "replace") {
                 _ if equal => t.equality_text.clone(),
                 r if !r.is_empty() => r.to_string(),
-                _ => format!("{}{v}{}", d.text(i, "prefix"), d.text(i, "suffix")),
+                _ => format!("{}{v}{}", crate::element_views::dimension_text(d, i, "prefix"), crate::element_views::dimension_text(d, i, "suffix")),
             })
             .collect()
     }
 
     /// What number `i` of dimension `d` has over and under it.
     pub fn dimension_extra(&self, d: &Dimension, i: usize) -> (String, String) {
-        (d.text(i, "above").to_string(), d.text(i, "below").to_string())
+        (crate::element_views::dimension_text(d, i, "above").to_string(), crate::element_views::dimension_text(d, i, "below").to_string())
     }
 
     /// Which of dimension `d`'s numbers (as [`Model::dimension_labels`] counts them) is over point `p`: an aligned or a
@@ -9219,7 +8931,7 @@ impl Model {
                 }
             }
             Element::DetailLine(l) => {
-                l.check(who)?;
+                crate::lines::check_detail_line(l, who)?;
                 if !self.line_styles.contains_key(&l.style) {
                     let there: Vec<&str> = self.line_styles.keys().map(String::as_str).collect();
                     return Err(format!("{who}: there's no line style `{}` (there are: {})", l.style, there.join(", ")));
@@ -9534,7 +9246,7 @@ impl Model {
         }
         self.coordinates.check()?;
         for (n, x) in &self.materials {
-            for p in x.fills() {
+            for p in crate::materials::fills(x) {
                 if !self.fill_patterns.contains_key(p) {
                     return Err(format!("material `{n}`: there's no fill pattern `{p}`"));
                 }
@@ -10123,7 +9835,7 @@ impl Model {
         phasing::check_order(self, &who, e)?;
         match e {
             Element::RefPlane(p) => {
-                p.check(&who)?;
+                crate::hosting::check_reference_plane(p, &who)?;
                 // A name is one plane's: there are few planes, so the others are looked at here.
                 if !p.name.is_empty() {
                     let lookup = self.lookup();
@@ -10470,7 +10182,7 @@ impl Model {
                     ));
                 }
                 for part in Part::BOTH {
-                    let Some(g) = r.finish(part).connected() else { continue };
+                    let Some(g) = crate::rooms::room_finish(r, part).connected() else { continue };
                     let level = match (part, self.elements.get(g)) {
                         (Part::Floor, Some(Element::Floor(f))) => f.level,
                         (Part::Ceiling, Some(Element::Ceiling(c))) => c.level,
@@ -10705,7 +10417,7 @@ impl Model {
                 if !(r.spacing.is_finite() && r.spacing >= 1.0 && r.spacing <= MAX_COORD) {
                     return Err(format!("{who}: spacing {} mm isn't from 1 mm to {MAX_COORD}", r.spacing));
                 }
-                if r.places().is_none() {
+                if crate::groups::repeat_places(&r).is_none() {
                     return Err(format!(
                         "{who}: it would repeat more than {} times; space it wider or draw it shorter",
                         crate::groups::MAX_REPEATS
@@ -10715,7 +10427,7 @@ impl Model {
                     let there: Vec<&str> = self.detail_groups.keys().map(String::as_str).collect();
                     return Err(format!("{who}: there's no detail group `{}` (there are: {})", r.type_name, there.join(", ")));
                 };
-                placing(&who, members_placed, r.view, t.members.len().saturating_mul(r.count()))?;
+                placing(&who, members_placed, r.view, t.members.len().saturating_mul(crate::groups::repeat_count(r)))?;
             }
             Element::PointCloud(pc) => {
                 if !self.clouds.contains_key(&pc.cloud) {
@@ -10727,7 +10439,7 @@ impl Model {
                 coord(&format!("{who} angle"), pc.angle)?;
             }
             Element::ProjectInfo(info) => {
-                info.check(&who)?;
+                crate::project_info::check(info, &who)?;
                 if let Some(k) =
                     info.params.keys().find(|k| phasing::reserved(k) || crate::paint::reserved(k) || crate::massing::reserved(k))
                 {
@@ -11370,7 +11082,7 @@ impl Model {
                 }
                 holes(&who, "courtyard", &r.boundary, &r.courtyards)?;
                 if !r.slopes.is_empty() {
-                    let n = r.edges().count();
+                    let n = crate::element_geometry::roof_edges(r).count();
                     if r.extrusion.is_some() {
                         return Err(format!("{who}: an extrusion roof has no footprint edges to give `slopes`; leave it empty"));
                     }
@@ -11386,7 +11098,7 @@ impl Model {
                 }
                 crate::sketch::check(&who, &r.sketch)?;
                 if !r.shape.is_empty() {
-                    if let Some(why) = r.unshapeable() {
+                    if let Some(why) = crate::element_geometry::roof_unshapeable(r) {
                         return Err(format!("{who}: {why}"));
                     }
                     shape_ok(&who, &self.roof_as_floor(r), Variable::of(self.type_layers("roof", &r.type_name)))?;
@@ -11423,7 +11135,7 @@ impl Model {
                 let std = self.standard();
                 let m = std.sheet_margins(&sh.size);
                 let (least_width, least_height) = m.least_paper();
-                if !sh.has_no_title_block() && (width < least_width - 1e-6 || height < least_height - 1e-6) {
+                if !crate::element_views::sheet_has_no_title_block(&sh) && (width < least_width - 1e-6 || height < least_height - 1e-6) {
                     let mm = |x: f64| (x * 100.0).round() / 100.0;
                     return Err(format!(
                         "{who} `{}`: paper {} x {} mm is too small for {}'s title block, {} x {} mm inside margins of {} mm left, {} mm \
@@ -11442,7 +11154,7 @@ impl Model {
                         mm(least_height),
                     ));
                 }
-                if !sh.title_block.is_empty() && !sh.has_no_title_block() && !self.title_blocks.contains_key(&sh.title_block) {
+                if !sh.title_block.is_empty() && !crate::element_views::sheet_has_no_title_block(&sh) && !self.title_blocks.contains_key(&sh.title_block) {
                     let there: Vec<&str> = self.title_blocks.keys().map(String::as_str).collect();
                     return Err(format!(
                         "{who}: there's no title block `{}` (the project has {}); `title_block` makes one, \"\" is the built-in one \
@@ -11890,7 +11602,7 @@ fn landings(who: &str, landings: &[Landing], risers: Option<f64>) -> Result<(), 
         if l.balance > 30 {
             return Err(format!("{who}: winders balanced over {} treads of each flight; 30 at most", l.balance));
         }
-        let (wound, into) = (f64::from(l.wound()), f64::from(l.balance));
+        let (wound, into) = (f64::from(crate::stairs::landing_wound(l)), f64::from(l.balance));
         match risers {
             Some(_) if l.at.fract() != 0.0 => return Err(format!("{who}: a landing goes after a whole number of risers, not {}", l.at)),
             Some(n) if l.at - into < last + 2.0 || l.at + wound + into > n - 2.0 => {
@@ -12370,7 +12082,7 @@ mod tests {
             point: P2(3000.0, 2000.0),
             name: "Hall".into(),
             number: "1".into(),
-            ..Room::new(m.guid(100000), P2(0.0, 0.0), "", "")
+            ..crate::rooms::new_room(m.guid(100000), P2(0.0, 0.0), "", "")
         };
         assert_eq!(m.room_region(&room).map(|r| r.area()), Some(24e6));
         let upstairs = Room { level: m.guid(100001), ..room };

@@ -692,7 +692,7 @@ impl Proposal {
 fn runs_hold(n: u32, landings: &[Landing]) -> bool {
     let mut last = 0.0;
     for l in landings {
-        let (wound, into) = (f64::from(l.wound()), f64::from(l.balance));
+        let (wound, into) = (f64::from(crate::stairs::landing_wound(l)), f64::from(l.balance));
         if l.at - into < last + 2.0 || l.at + wound + into > f64::from(n) - 2.0 {
             return false;
         }
@@ -788,7 +788,7 @@ pub fn solve(m: &Model, st: &Stair, locks: Locks) -> Vec<Proposal> {
                     more.push(Landing { at: from + ((to - from) * f64::from(i) / flights).round(), length: due, ..Landing::default() });
                 }
                 if let Some(l) = turn {
-                    from = l.at + f64::from(l.wound()) + f64::from(l.balance);
+                    from = l.at + f64::from(crate::stairs::landing_wound(&l)) + f64::from(l.balance);
                     more.push(l);
                 }
             }
