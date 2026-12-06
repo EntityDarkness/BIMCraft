@@ -41,7 +41,7 @@ group (`groups::held`) sets only those that vary, the rest greyed under a note t
 ## Dictionaries
 
 A dictionary is a plain JSON file (`.bimparams`: `format`, `guid`, `name`, `version`, `revision`, `changed`, `parameters`) of definitions. BIMCraft
-reads it from a local path and never fetches one (the network rule in the root `CLAUDE.md`), so a team keeps it on a shared drive
+reads it from a local path and never fetches one (see the network rule in [AGENTS.md](../../AGENTS.md)), so a team keeps it on a shared drive
 or in a Git repository, whose history and review are the governance a parameter list needs. A project embeds the definitions it
 uses and records where each dictionary was and at which version (`Model::dictionaries`), so it opens without the file, and a newer
 file changes nothing until it's imported: Dictionaries > Check shows what it would change, as a dry run. The `dictionary` command

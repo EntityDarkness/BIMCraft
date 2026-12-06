@@ -803,7 +803,7 @@ Production code never panics: `unwrap`, `expect` and `panic!` are lint errors, `
 single linear-memory ABI block is the one exception), every parameter is
 treated as hostile, and a command that fails or panics leaves the model as it was. The core knows nothing of a UI; the egui
 front end only reads the model and runs commands, so another front end can replace it. The canvas draws the same display list
-the PNG and SVG exports do, and picks elements from it. Agent instructions are in [CLAUDE.md](CLAUDE.md).
+the PNG and SVG exports do, and picks elements from it. Agent instructions are in [AGENTS.md](AGENTS.md).
 
 ## Roadmap
 

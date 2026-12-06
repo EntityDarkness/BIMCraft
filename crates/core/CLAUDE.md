@@ -1,7 +1,7 @@
 # bimcraft-core
 
 The model, the commands, and everything that draws or exports it: plans, the 3D scene, sheets, schedules, IFC. It has no UI
-toolkit (a rule in the root `CLAUDE.md`), so a front end is a thin shell over [`Session`](src/engine.rs). The map of the modules
+toolkit (see [AGENTS.md](../../AGENTS.md)), so a front end is a thin shell over [`Session`](src/engine.rs). The map of the modules
 is in the root `CLAUDE.md`; the write-ups by area are in `docs/areas/`, which this file points at by task.
 
 ## Where a change goes
